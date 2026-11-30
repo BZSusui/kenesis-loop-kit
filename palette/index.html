@@ -1255,13 +1255,19 @@ function fitTechnique(c, rule, keepAccent) {
   }
   if (!keepAccent && rule.lightGap && Math.abs(accent[2] - sub[2]) < rule.lightGap) {
     const [llo, lhi] = rule.light.accent;
-    const sgS = sub[2] >= ml ? 1 : -1;
-    // まずサブと同じ側でサブより外へ、入らなければメインの反対側へ
-    let La = sub[2] + sgS * rule.lightGap;
-    if (La > T_LMAX || La < T_LMIN || Math.abs(La - ml) > lhi) La = ml - sgS * Math.max(llo, Math.abs(accent[2] - ml));
-    accent = [accent[0], accent[1], clamp(La, T_LMIN, T_LMAX)];
+    const sgS = sub[2] >= ml ? 1 : -1, ds = Math.abs(sub[2] - ml), da = Math.abs(accent[2] - ml);
+    // 候補を順に試し、明度の範囲・メインとの差・サブとの差をすべて満たす最初の値を使う
+    // ①サブと同じ側でサブより外 ②メインの反対側 ③メインとサブの間（どれも満たせなければ②）
+    const ok = (La) => La >= T_LMIN && La <= T_LMAX && Math.abs(La - ml) >= llo - 1e-9 &&
+                       Math.abs(La - ml) <= lhi + 1e-9 && Math.abs(La - sub[2]) >= rule.lightGap - 1e-9;
+    const cands = [sub[2] + sgS * rule.lightGap,
+                   clamp(ml - sgS * Math.max(llo, da), T_LMIN, T_LMAX),
+                   ml + sgS * clamp(da, llo, ds - rule.lightGap)];
+    const La = cands.find(ok);
+    accent = [accent[0], accent[1], La !== undefined ? La : cands[1]];
   }
-  const cap = (col) => [col[0], Math.min(col[1], techSCap(col[0], col[2])), col[2]];
+  // 上限から 0.01 下げる（HEX に丸めたときの誤差で境界を越えないように）
+  const cap = (col) => [col[0], Math.min(col[1], techSCap(col[0], col[2]) - 0.01), col[2]];
   return { main: c.main, sub: cap(sub), accent: keepAccent ? accent : cap(accent) };
 }
 

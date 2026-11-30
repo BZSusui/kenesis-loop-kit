@@ -17,6 +17,9 @@
  *   B9  金属: gold・silver（色味3種ずつ）× 語44 × シード9 × 全技法で B8・B2・B3
  *   B10 明るい案を混ぜる11語 × シード1〜32 × メイン{なし・ゴールド・シルバー}× 全技法で B2・B3
  *   B11 表の形: 全行が key・name・alias・note・hJit・variants（3件）・rule を持ち、key が重ならない
+ *   B12 暗い・明るい＋高コントラスト（明るさ ±100 × コントラスト +50・+100 × 表示モード3種 × 語44 × シード10）で B2・B3（tester 差し戻し 1 の回帰）
+ *   B13 基準カラーの明度の総当たり（色相5 × 彩度3 × 明度41段 × コントラスト5段 × 表示モード3種 × シード3）で B2・B3（同上）
+ *   B13 基準カラーの明度の総当たり（色相5 × 彩度3 × 明度41段 × コントラスト5段 × 表示モード3種 × シード3）で B2・B3（同上）
  *
  * 実行: node tests/site/smoke_klk139.node.js                 （検査）
  *       node tests/site/smoke_klk139.node.js --write-golden  （palette が v1.4 の指紋のときだけ、ゴールデンを新規に書く）
@@ -86,6 +89,9 @@ const hslOf = hex => R.rgbToHsl(R.hexToRgb(hex));
 const hueDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 const chromaOf = ([, s, l]) => (1 - Math.abs(2 * l - 1)) * s;
 const HT = 2, ST = 0.03, LT = 0.02, CMIN = 0.06;   // 許容差（HEX に丸めた誤差の分）・灰色に近い色の線
+// 色相の許容差: 通常は ±2°。色味が小さい色は HEX の1段（1/255）で色相が大きく動くので、
+// その分（1段あたり約 60/255/色味 度を2色分）を上限に広げる（tester 差し戻し 1 で見つかった灰色寄りの色）
+const hueTol = (a, b) => Math.max(HT, (60 / 255) * (1 / chromaOf(a) + 1 / chromaOf(b)));
 
 function gen9(word, opt, extra) {
   const labels = word === NO_WORD ? [] : [word];
@@ -135,8 +141,8 @@ function ruleFails(t, p, keepAccent) {
   for (const role of roles) {
     const x = c[role] = hslOf(p[role]);
     if (chromaOf(m) >= CMIN && chromaOf(x) >= CMIN) {
-      const d = hueDiff(x[0], m[0]);
-      if (d < r.hue[role][0] - HT || d > r.hue[role][1] + HT) fails.push(`hue:${role}`);
+      const d = hueDiff(x[0], m[0]), ht = hueTol(m, x);
+      if (d < r.hue[role][0] - ht || d > r.hue[role][1] + ht) fails.push(`hue:${role}`);
     }
     if (r.sat && Math.abs(x[1] - m[1]) > r.sat[role] + ST) {
       if (x[1] < m[1] && x[1] <= capNear(x[0], x[2]) + ST) excused = true;
@@ -146,7 +152,7 @@ function ruleFails(t, p, keepAccent) {
     if (dl < r.light[role][0] - LT || dl > r.light[role][1] + LT) fails.push(`light:${role}`);
   }
   if (!keepAccent) {
-    if (r.hueGap && chromaOf(c.sub) >= CMIN && chromaOf(c.accent) >= CMIN && hueDiff(c.sub[0], c.accent[0]) < r.hueGap - HT) fails.push('hueGap');
+    if (r.hueGap && chromaOf(c.sub) >= CMIN && chromaOf(c.accent) >= CMIN && hueDiff(c.sub[0], c.accent[0]) < r.hueGap - hueTol(c.sub, c.accent)) fails.push('hueGap');
     if (r.lightGap && Math.abs(c.sub[2] - c.accent[2]) < r.lightGap - LT) fails.push('lightGap');
   }
   if (excused && fails.length === 0) exc[t.key] = (exc[t.key] || 0) + 1;
@@ -316,8 +322,57 @@ run(() => {
   check(`B10 明るい案を混ぜる${words.length}語: 定義・蛍光なし（${n}案）`, words.length === 11 && n > 0 && bad.length === 0, bad.slice(0, 5).join(' '));
 });
 
+// ---- B12 暗い・明るい＋高コントラスト（tester 差し戻し 1 の回帰）-------------------
+// 明るさ ±100 × コントラスト +50・+100 × 表示モード3種 × 語44 × シード（初期・1〜9）× 全技法で B2・B3
+run(() => {
+  const SEEDS10 = [gen.initialSeed].concat(Array.from({ length: 9 }, (_, i) => i + 1));
+  const bad = [];
+  let n = 0;
+  for (const t of TECHS) for (const light of [-100, 100]) for (const contrast of [50, 100]) for (const disp of ['auto', 'dark', 'light']) {
+    for (const w of WORDS) for (const seed of SEEDS10) {
+      gen.generate({ labels: w === NO_WORD ? [] : [w], seed, disp, sliders: { light, contrast }, technique: t.key }).forEach((p, i) => {
+        n++;
+        const tag = `${t.key}/明るさ${light}/コントラスト${contrast}/${disp}/${w}/s${seed}/${i + 1}`;
+        const f = ruleFails(t, p, false);
+        if (f.length) bad.push(`${tag}: ${f.join(',')} ${p.main}/${p.sub}/${p.accent}`);
+        const nf = neonFails(p, false);
+        if (nf.length) bad.push(`${tag}: 蛍光 ${nf.join(',')}`);
+      });
+    }
+  }
+  check(`B12 暗い・明るい＋高コントラスト: 定義・蛍光なし（${n}案）`, n === TECHS.length * 2 * 2 * 3 * WORDS.length * 10 * 3 && bad.length === 0,
+    bad.slice(0, 5).join('\n       '));
+});
+
+// ---- B13 基準カラーの明度の総当たり（tester 差し戻し 1 の回帰）---------------------
+// 基準カラー（色相5 × 彩度3 × 明度 0〜1 を41段）× コントラスト5段 × 表示モード3種 × シード1〜3 × 全技法で B2・B3
+run(() => {
+  const hex = (h, s, l) => {
+    const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+    return '#' + f(0) + f(8) + f(4);
+  };
+  const bad = [];
+  let n = 0;
+  for (const t of TECHS) for (let i = 0; i <= 40; i++) for (const h of [0, 60, 120, 200, 280]) for (const s of [0, 0.3, 0.9]) {
+    const baseHex = hex(h, s, i / 40);
+    for (const contrast of [-100, -50, 0, 50, 100]) for (const disp of ['auto', 'dark', 'light']) for (let seed = 1; seed <= 3; seed++) {
+      gen.generate({ labels: [], seed, disp, baseHex, sliders: { contrast }, technique: t.key }).forEach((p, k) => {
+        n++;
+        const tag = `${t.key}/${baseHex}/コントラスト${contrast}/${disp}/s${seed}/${k + 1}`;
+        const f = ruleFails(t, p, false);
+        if (f.length) bad.push(`${tag}: ${f.join(',')} ${p.main}/${p.sub}/${p.accent}`);
+        const nf = neonFails(p, false);
+        if (nf.length) bad.push(`${tag}: 蛍光 ${nf.join(',')}`);
+      });
+    }
+  }
+  check(`B13 基準カラーの明度の総当たり: 定義・蛍光なし（${n}案）`, n === TECHS.length * 41 * 5 * 3 * 5 * 3 * 3 * 3 && bad.length === 0,
+    bad.slice(0, 5).join('\n       '));
+});
+
 console.log('='.repeat(72));
-console.log('KLK-139 配色の技法 動的検査（B1-B11）');
+console.log('KLK-139 配色の技法 動的検査（B1-B13）');
 console.log('='.repeat(72));
 for (const r of results) console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.name}${r.ok || !r.detail ? '' : '\n       ' + r.detail}`);
 const fails = results.filter(r => !r.ok).length;
