@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ムードカラー ジェネレーター v1.4</title>
+<title>ムードカラー ジェネレーター v1.5</title>
 <style>
   :root {
     --bg: #f6f7f9;
@@ -396,7 +396,7 @@
 </head>
 <body>
 <header>
-  <h1>ムードカラー ジェネレーター <small>v1.4</small></h1>
+  <h1>ムードカラー ジェネレーター <small>v1.5</small></h1>
   <p>言葉と割合から、メイン / サブ / アクセント / 背景の配色を3案つくります</p>
 </header>
 
@@ -461,10 +461,12 @@
     <details class="sec">
       <summary><span class="sec-title">配色の傾向</span><span class="sum-state" id="sumMood"></span></summary>
       <div class="sec-body">
+        <div id="technique" class="chips"></div>
         <label class="toggle-row">
           <input type="checkbox" id="sameHue">
           同系色でまとめる（アクセントを補色にせず、メインと同系統の色相に寄せる）
         </label>
+        <p class="editor-note" id="techNote" hidden></p>
       </div>
     </details>
 
@@ -1063,7 +1065,11 @@ function computeBase() {
   const accentFam = Object.prototype.hasOwnProperty.call(ACCENT_FAMS, accKey)
     ? { key: accKey, name: COLORS.find(c => c.key === accKey).name, ...ACCENT_FAMS[accKey] } : null;
 
-  const hasInput = checked.length > 0 || baseHsl || fam || bgOverride || accentOverride || accentFam ||
+  // KLK-139: 配色の技法（未指定は null）
+  const tqKey = document.querySelector('input[name=technique]:checked')?.value || '';
+  const technique = TECHNIQUES.find(t => t.key === tqKey) || null;
+
+  const hasInput = checked.length > 0 || baseHsl || fam || bgOverride || accentOverride || accentFam || technique ||
     document.getElementById('sameHue').checked ||
     document.getElementById('cvdCheck').checked || disp !== 'auto' ||
     warmS || genderS || formalS || lightS || vividS || mutedS ||
@@ -1083,7 +1089,7 @@ function computeBase() {
     const n2 = checked.filter(k => k.lightBgs === 2).length;
     lightBgs = n2 * 2 > checked.length ? 2 : 1;          // 区分の多数決。同数は黒2・明1
   }
-  return { H, S, L, hasInput, bgOverride, accentOverride, contrast, disp, metallic, hints, metalAutoDark, lightBgs, accentFam };
+  return { H, S, L, hasInput, bgOverride, accentOverride, contrast, disp, metallic, hints, metalAutoDark, lightBgs, accentFam, technique };
 }
 
 /* ===== 同系色モード ======================================================
@@ -1180,15 +1186,95 @@ function accentFamOf(t, rng3, bgHex) {
   return contrastRatio(hslToHex(...lc), bgHex) >= contrastRatio(hslToHex(...dc), bgHex) ? lc : dc;
 }
 
+/* ===== 配色の技法（KLK-139） ==============================================
+   名前で選ぶ配色の技法。選ぶと3案すべてをこの技法にし、variants の3通りで変化をつける。
+   技法を足すときはこの表に1行足す（key・名前・別名・注記・hJit・variants・rule）。
+   variants: メインからの差。サブ sh（色相°）ss（彩度）sl（明度）／アクセント ah as al。label は案名の後半。
+   rule: 生成結果が満たす定義。最後に fitTechnique がこの範囲へ丸める（メインは動かさない）。
+     hue: メインからの色相差の範囲 [下限, 上限]（度）／hueGap: サブとアクセントの色相差の下限
+     sat: メインからの彩度差の上限（null は制限なし）
+     light: メインからの明度差の範囲 [下限, 上限]／lightGap: サブとアクセントの明度差の下限
+   値はすべて HSL（0〜1・度）。 */
+const TECHNIQUES = [
+  { key: 'camaieu', name: 'カマイユ', alias: '', note: '色相もトーンも近い、ほぼ1色に見える配色', hJit: 3,
+    variants: [ { label: '濃淡',   sh: 0, ss: -0.03, sl:  0.05, ah: 0, as:  0.03, al: -0.05 },
+                { label: '明るめ', sh: 0, ss: -0.04, sl:  0.03, ah: 0, as: -0.02, al:  0.06 },
+                { label: '暗め',   sh: 0, ss:  0.02, sl: -0.03, ah: 0, as:  0.04, al: -0.06 } ],
+    rule: { hue: { sub: [0, 5], accent: [0, 5] }, hueGap: 0, sat: { sub: 0.05, accent: 0.05 },
+            light: { sub: [0.03, 0.06], accent: [0.03, 0.06] }, lightGap: 0 } },
+  { key: 'tone-on-tone', name: 'トーンオントーン', alias: 'ドミナントカラー', note: '同じ色相のまま、明度の差（濃淡）をつけた配色', hJit: 4,
+    variants: [ { label: '明暗',     sh: 0, ss: -0.25, sl:  0.25, ah: 0, as:  0.05, al: -0.22 },
+                { label: '明るい2段', sh: 0, ss: -0.15, sl:  0.18, ah: 0, as: -0.30, al:  0.36 },
+                { label: '暗い2段',   sh: 0, ss:  0.00, sl: -0.18, ah: 0, as: -0.10, al: -0.36 } ],
+    rule: { hue: { sub: [0, 8], accent: [0, 8] }, hueGap: 0, sat: null,
+            light: { sub: [0.15, 0.45], accent: [0.15, 0.45] }, lightGap: 0.12 } },
+  { key: 'tone-in-tone', name: 'トーンイントーン', alias: 'ドミナントトーン', note: 'トーン（彩度・明度）をそろえて、色相を変えた配色', hJit: 8,
+    variants: [ { label: '近い色相',   sh:  45, ss: 0, sl:  0.02, ah:  -45, as: 0, al: -0.02 },
+                { label: '離れた色相', sh:  90, ss: 0, sl:  0.02, ah:  -90, as: 0, al: -0.02 },
+                { label: '三方向',     sh: 120, ss: 0, sl:  0.02, ah: -120, as: 0, al: -0.02 } ],
+    rule: { hue: { sub: [30, 180], accent: [30, 180] }, hueGap: 30, sat: { sub: 0.05, accent: 0.05 },
+            light: { sub: [0, 0.04], accent: [0, 0.04] }, lightGap: 0 } },
+  { key: 'dyad', name: 'ダイアード', alias: '', note: 'メインと補色の2色。サブはメインの濃淡', hJit: 6,
+    variants: [ { label: '明るいサブ', sh: 0, ss: -0.30, sl:  0.25, ah: 180, as:  0.10, al:  0.00 },
+                { label: '暗いサブ',   sh: 0, ss: -0.10, sl: -0.20, ah: 180, as:  0.05, al:  0.05 },
+                { label: '淡いサブ',   sh: 0, ss: -0.40, sl:  0.33, ah: 180, as:  0.10, al: -0.10 } ],
+    rule: { hue: { sub: [0, 8], accent: [168, 180] }, hueGap: 0, sat: null,
+            light: { sub: [0.15, 0.45], accent: [0, 1] }, lightGap: 0 } },
+];
+const T_LMIN = 0.05, T_LMAX = 0.95;
+// サブ・アクセントの彩度の上限（蛍光に見える色を出さないため）。明度の帯（0.05 刻み）と色相の帯（30° 刻み）の
+// それぞれで、どの色相・どの明度でも蛍光にならない上限を試算で決めた値。大きい方を使う。
+const T_SCAP_L = [1, 1, 1, 1, 1, 1, .89, .67, .55, .49, .49, .53, .56, .65, .75, .92, 1, 1, 1, 1];
+const T_SCAP_H = [.85, .72, .62, .50, .49, .72, .72, 1, .83, .53, .53, .72];
+const techSCap = (h, l) => Math.max(T_SCAP_L[clamp(Math.floor(l * 20), 0, 19)], T_SCAP_H[Math.floor(wrap(h) / 30) % 12]);
+function techniqueColors(t, v, H, S, L, rng4) {
+  return { main: [H, S, L],
+           sub:    [wrap(H + v.sh + jit(rng4, t.hJit)), clamp(S + v.ss, 0, 1), L + v.sl],
+           accent: [wrap(H + v.ah + jit(rng4, t.hJit)), clamp(S + v.as, 0, 1), L + v.al] };
+}
+// 最終段: メインを基準に、サブ・アクセントを rule の範囲へ丸める（keepAccent のときアクセントは触らない）
+function fitTechnique(c, rule, keepAccent) {
+  const [mh, ms, ml] = c.main;
+  const sd = (h, base) => ((h - base + 540) % 360) - 180;
+  const fit = (col, role) => {
+    const d = sd(col[0], mh), [hlo, hhi] = rule.hue[role];
+    const H = wrap(mh + (d < 0 ? -1 : 1) * clamp(Math.abs(d), hlo, hhi));
+    const dl = col[2] - ml, [llo, lhi] = rule.light[role];
+    const m = clamp(Math.abs(dl), llo, lhi);
+    let sg = dl < 0 ? -1 : 1;
+    if (ml + sg * m > T_LMAX || ml + sg * m < T_LMIN) sg = -sg;
+    const L = clamp(ml + sg * m, T_LMIN, T_LMAX);
+    const S = rule.sat ? clamp(col[1], ms - rule.sat[role], ms + rule.sat[role]) : col[1];
+    return [H, clamp(S, 0, 1), L];
+  };
+  const sub = fit(c.sub, 'sub');
+  let accent = keepAccent ? c.accent : fit(c.accent, 'accent');
+  if (!keepAccent && rule.hueGap && Math.abs(sd(accent[0], sub[0])) < rule.hueGap) {
+    const ds = sd(sub[0], mh), da = Math.abs(sd(accent[0], mh));
+    accent = [wrap(mh - (ds < 0 ? -1 : 1) * Math.max(rule.hue.accent[0], da)), accent[1], accent[2]];
+  }
+  if (!keepAccent && rule.lightGap && Math.abs(accent[2] - sub[2]) < rule.lightGap) {
+    const [llo, lhi] = rule.light.accent;
+    const sgS = sub[2] >= ml ? 1 : -1;
+    // まずサブと同じ側でサブより外へ、入らなければメインの反対側へ
+    let La = sub[2] + sgS * rule.lightGap;
+    if (La > T_LMAX || La < T_LMIN || Math.abs(La - ml) > lhi) La = ml - sgS * Math.max(llo, Math.abs(accent[2] - ml));
+    accent = [accent[0], accent[1], clamp(La, T_LMIN, T_LMAX)];
+  }
+  const cap = (col) => [col[0], Math.min(col[1], techSCap(col[0], col[2])), col[2]];
+  return { main: c.main, sub: cap(sub), accent: keepAccent ? accent : cap(accent) };
+}
+
 /* ===== 3パターン生成 ====================================================
    基準HSLから、配色理論の異なる3案を作る。乱数は使わず入力から一意に決まる。 */
 function makePatterns(b, seed) {
   const { H, S, L } = b;
-  const sameHue = document.getElementById('sameHue').checked;
+  const sameHue = document.getElementById('sameHue').checked && !b.technique;   // KLK-139: 技法を選んだら同系色は効かない
   const rng = mulberry32(seed);
   const rng2 = mulberry32((seed ^ 0x5bd1e995) >>> 0);   // KLK-140: ヒント専用の乱数列
   const hints = b.hints || {};
   const rng3 = b.accentFam ? mulberry32((seed ^ 0x2c1b3c6d) >>> 0) : null; // KLK-142: 傾向専用の乱数列（未指定は作らない）
+  const rng4 = b.technique ? mulberry32((seed ^ 0x7f4a7c15) >>> 0) : null; // KLK-139: 技法専用の乱数列（未指定は作らない）
   // KLK-140 改善ループ2: 明るい背景の式（従来の bg() の明るい3行をそのまま切り出したもの）
   const lightBg = (mode) => {
     if (mode === 'neutral') return [H, clamp(S * 0.10, 0, 0.12), 0.97];
@@ -1208,7 +1294,11 @@ function makePatterns(b, seed) {
   // metallic: 相性パートナー表（§定番ペア）をシャッフルして3案（既存SCHEMESは使わない）
   // 通常: SCHEMES をシャッフルして3つ選ぶ（クリックのたびに別の組み合わせ）
   let picks;
-  if (b.metallic) {
+  if (b.technique) {   // KLK-139: 技法を選んだら3案ともその技法（金属の定番ペア・SCHEMES は使わない）
+    const t = b.technique;
+    picks = t.variants.map(v => ({ name: `${t.name}・${v.label}`, note: t.alias ? `${t.name}（${t.alias}）: ${t.note}` : `${t.name}: ${t.note}`,
+      make: (H, S, L) => techniqueColors(t, v, H, S, L, rng4) }));
+  } else if (b.metallic) {
     const v = b.metallic.variant;
     const famName = COLORS.find(c => c.key === b.metallic.famKey).name;
     const partners = v.partners.slice();
@@ -1249,7 +1339,7 @@ function makePatterns(b, seed) {
     const lightSlot = i >= lightFrom;               // KLK-140 改善ループ2: 暗い言葉の3案に混ぜる明るい案
     let bgc = lightSlot ? lightBg(modes[i]) : bg(modes[i]);
     // KLK-140: 言葉ごとの味付け。利用者の明示指定（アクセント固定・同系色・金属）があれば適用しない
-    if (!b.metallic && !fixedAccent && !sameHue) {
+    if (!b.metallic && !fixedAccent && !sameHue && !b.technique) {
       if (hints.elegantBeige && i === 2 && !b.bgOverride && b.disp !== 'dark' && bgc[2] >= 0.40) {
         const t = elegantBeigeOf(rng2);
         c = { main: t.main, sub: t.sub, accent: t.accent };
@@ -1266,11 +1356,12 @@ function makePatterns(b, seed) {
     if (b.accentFam && !fixedAccent) {
       c.accent = accentFamOf(b.accentFam, rng3, hslToHex(...bgc));
       if (name === 'ベージュ＋濃い一点') note = 'エレガント: ベージュに濃い一点（黒・濃茶）と、選んだアクセントの色を添えた型';
-      if (b.metallic) {
+      if (b.metallic && !b.technique) {
         name = `${COLORS.find(x => x.key === b.metallic.famKey).name}×${b.accentFam.name}`;
         note = '金属色の定番ペアのサブに、選んだアクセントの傾向を合わせた配色';
       }
     }
+    if (b.technique && (fixedAccent || b.accentFam)) note += fixedAccent ? '（アクセントは固定の色）' : '（アクセントは選んだ傾向の色）';   // KLK-139
     // ダークモード: 暗い背景に沈まないよう各色の明度を持ち上げる
     if ((b.disp === 'dark' || b.metalAutoDark) && !b.bgOverride && !lightSlot) {   // KLK-140: 金属×暗い言葉も同じ持ち上げ（明るい案は除く）
       const lift = col => [col[0], col[1], clamp(col[2] + (0.68 - col[2]) * 0.55, 0.40, 0.88)];
@@ -1287,8 +1378,10 @@ function makePatterns(b, seed) {
     // metallic: 後段のどの変換が S/L を動かしても main は必ず金属帯内で確定する（最終段クランプ）
     if (b.metallic) {
       c.main = clampMetalBand(c.main, b.metallic.variant, bgc[2] < 0.45);
+      if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam);   // KLK-139
       return { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, metal: true };
     }
+    if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam);   // KLK-139: 最終段
     return { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc };
   });
 }
@@ -1319,7 +1412,18 @@ function updateSummaries() {
   if (document.getElementById('useAccent').checked) baseParts.push('アクセント固定');
   set('sumBase', baseParts.join(' / '));
   set('sumBg', document.getElementById('useBg').checked ? document.getElementById('bgHex').value : '');
-  set('sumMood', document.getElementById('sameHue').checked ? '同系色' : '');
+  // KLK-139: 配色の技法。同系色・アクセントの指定と両方あるときは、どちらが効くかを添える
+  const tqKey = document.querySelector('input[name=technique]:checked')?.value || '';
+  const tech = TECHNIQUES.find(t => t.key === tqKey);
+  const same = document.getElementById('sameHue').checked;
+  set('sumMood', tech ? (same ? `${tech.name}（同系色は効きません）` : tech.name) : (same ? '同系色' : ''));
+  const techNotes = [];
+  if (tech && same) techNotes.push('技法を選んでいるため、「同系色でまとめる」は効きません（技法が優先）。');
+  if (tech && (document.getElementById('useAccent').checked || accName))
+    techNotes.push('アクセントは「アクセント固定」または「アクセントカラーの傾向」の色が優先され、技法はメイン・サブに効きます。');
+  const techNote = document.getElementById('techNote');
+  techNote.textContent = techNotes.join(' ');
+  techNote.hidden = techNotes.length === 0;
   const moved = ['warm','gender','formal','light','vivid','muted','contrast','age','season']
     .some(id => +document.getElementById(id).value !== 0);
   set('sumRatio', moved ? '調整あり' : '');
@@ -1392,6 +1496,8 @@ function syncURL(hasInput) {
   }
   const accKey = document.querySelector('input[name=accentfam]:checked')?.value || '';  // KLK-142
   if (accKey) p.set('ac', accKey);
+  const tqKey = document.querySelector('input[name=technique]:checked')?.value || '';  // KLK-139
+  if (tqKey) p.set('tq', tqKey);
   const toneKey = document.querySelector('input[name=tone]:checked')?.value || '';
   if (toneKey) p.set('t', toneKey);
   const kws = [...document.querySelectorAll('#keywords input:checked')].map(el => el.value).filter(Boolean);
@@ -1414,7 +1520,7 @@ function syncURL(hasInput) {
 // ページ読み込み時の復元。不正値・未知キーはすべて黙って無視する（fail-safe）
 function restoreFromURL() {
   const params = new URLSearchParams(location.search);
-  const KNOWN = ['v', 'c', 'mv', 'ac', 't', 'k', 'base', 'accent', 'bg', 'sh', 'dm', 'cvd', 'seed', ...URL_SLIDERS];
+  const KNOWN = ['v', 'c', 'mv', 'ac', 'tq', 't', 'k', 'base', 'accent', 'bg', 'sh', 'dm', 'cvd', 'seed', ...URL_SLIDERS];
   if (![...params.keys()].some(k => KNOWN.includes(k))) return false; // 既知キー無し → 従来どおり空の初期表示
   const checkRadio = (sel) => { const el = document.querySelector(sel); if (el) el.checked = true; };
   const famKey = params.get('c') || '';
@@ -1423,6 +1529,8 @@ function restoreFromURL() {
   if (mv && METALLICS[famKey]) checkRadio(`input[name=mv-${famKey}][value="${CSS.escape(mv)}"]`);
   const ac = params.get('ac');  // KLK-142: アクセントカラーの傾向（mono・colorful・未知の値は無視）
   if (ac && Object.prototype.hasOwnProperty.call(ACCENT_FAMS, ac)) checkRadio(`input[name=accentfam][value="${CSS.escape(ac)}"]`);
+  const tq = params.get('tq');  // KLK-139: 配色の技法（未知の値は無視）
+  if (tq && TECHNIQUES.some(x => x.key === tq)) checkRadio(`input[name=technique][value="${CSS.escape(tq)}"]`);
   const t = params.get('t');
   if (t) checkRadio(`input[name=tone][value="${CSS.escape(t)}"]`);
   const k = params.get('k');
@@ -1612,6 +1720,15 @@ function buildAccentFams() {
         <input type="radio" name="accentfam" value="${c.key}"><span><i style="${dot}"></i>${c.name}</span>
       </label>`;
   }).join('');
+}
+
+// KLK-139: 配色の技法のチップ（TECHNIQUES の並び順。同義の名前は括弧で併記）
+function buildTechniques() {
+  const box = document.getElementById('technique');
+  const none = `<label class="chip"><input type="radio" name="technique" value="" checked><span>指定なし</span></label>`;
+  box.innerHTML = none + TECHNIQUES.map(t => `<label class="chip" title="${t.note}">
+      <input type="radio" name="technique" value="${t.key}"><span>${t.alias ? `${t.name}（${t.alias}）` : t.name}</span>
+    </label>`).join('');
 }
 
 // gold/silver 選択時のみ、対応する色味サブ選択（#metallicVariant）を表示する
@@ -1804,6 +1921,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEdito
 
 buildColors();
 buildAccentFams();
+buildTechniques();
 buildTones();
 buildKeywords();
 syncBaseUI();
@@ -1860,6 +1978,7 @@ document.getElementById('reset').addEventListener('click', () => {
   document.querySelector('input[name=kwgenre][value=""]').checked = true; // ジャンルは「指定なし」へ
   document.querySelector('input[name=colorfam][value=""]').checked = true;
   document.querySelector('input[name=accentfam][value=""]').checked = true;  // KLK-142
+  document.querySelector('input[name=technique][value=""]').checked = true;  // KLK-139
   document.querySelector('input[name=mv-gold][value="yellow"]').checked = true;  // 色味は先頭値へ
   document.querySelector('input[name=mv-silver][value="cool"]').checked = true;
   syncMetallicUI();
@@ -1878,7 +1997,7 @@ document.getElementById('sameHue').addEventListener('change', render);
 // 入力が変わったら自動で更新（生成ボタンを押さなくても反映）
 // ※ .panel 内に限定する。モーダル(#editor)内のH/S/Lスライダーも .slider 構造を
 //    使っているため、限定しないと微調整のたびに再生成が走りモーダルが閉じてしまう
-document.querySelectorAll('#colorfam input, #accentfam input, #keywords input, .panel .slider input').forEach(el =>
+document.querySelectorAll('#colorfam input, #accentfam input, #technique input, #keywords input, .panel .slider input').forEach(el =>
   el.addEventListener('input', render));
 document.querySelectorAll('#dispmode input').forEach(el => el.addEventListener('change', render));
 document.getElementById('cvdCheck').addEventListener('change', render);

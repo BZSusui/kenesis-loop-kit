@@ -10,6 +10,7 @@
  *       docs/designs/KLK-140.md §4.12.7（任意オプション mv。既定の振る舞いは不変）
  *       docs/designs/KLK-140.md §4.13.10（任意オプション baseHex。既定の振る舞いは不変）
  *       docs/designs/KLK-142.md §4.8（任意オプション accentfam・accentFams()。既定の振る舞いは不変）
+ *       docs/designs/KLK-139.md §4.9.2（任意オプション technique・techniques()・techSCap()。既定の振る舞いは不変）
  */
 'use strict';
 const fs = require('fs');
@@ -77,6 +78,10 @@ function __reset(age) {
     __mkInput('accentfam', '', 'radio', true);
     COLORS.filter(c => ACCENT_FAMS[c.key]).forEach(c => __mkInput('accentfam', c.key, 'radio', false));
   }
+  if (typeof TECHNIQUES === 'object') { // KLK-139: 配色の技法（v1.4 の palette には無い）
+    __mkInput('technique', '', 'radio', true);
+    TECHNIQUES.forEach(t => __mkInput('technique', t.key, 'radio', false));
+  }
   __mkInput('tone', '', 'radio', true);
   TONES.forEach(t => __mkInput('tone', t.key, 'radio', false));
   ['auto','light','dark'].forEach((v, i) => __mkInput('dispmode', v, 'radio', i === 0));
@@ -99,7 +104,7 @@ function __check(label) {
   if (!el) throw new Error('NO_LABEL:' + label);
   el.checked = true;
 }
-// opt（KLK-140・任意）: { sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam（KLK-142） }
+// opt（KLK-140・任意）: { sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam（KLK-142）, technique（KLK-139） }
 function __generate(labels, ageSlider, s, opt) {
   __reset(ageSlider);
   labels.forEach(__check);
@@ -133,6 +138,11 @@ function __generate(labels, ageSlider, s, opt) {
       if (!el) throw new Error('BAD_OPTION:accentfam=' + opt.accentfam);
       el.checked = true;
     }
+    if (opt.technique !== undefined) { // KLK-139: 配色の技法（TECHNIQUES の key。'' は指定なし）
+      const el = __inputs.find(i => i.name === 'technique' && i.value === opt.technique);
+      if (!el) throw new Error('BAD_OPTION:technique=' + opt.technique);
+      el.checked = true;
+    }
   }
   const pats = makePatterns(computeBase(), s);
   return pats.map(p => ({ scheme: p.name, bg: hslToHex(...p.bg), main: hslToHex(...p.main),
@@ -140,7 +150,9 @@ function __generate(labels, ageSlider, s, opt) {
 }
 return { generate: __generate, hasLabel: __hasLabel, initialSeed: (__SEED_EXPR__),
          keywords: () => JSON.parse(JSON.stringify(KEYWORDS)),
-         accentFams: () => (typeof ACCENT_FAMS === 'object' ? JSON.parse(JSON.stringify(ACCENT_FAMS)) : null) };
+         accentFams: () => (typeof ACCENT_FAMS === 'object' ? JSON.parse(JSON.stringify(ACCENT_FAMS)) : null),
+         techniques: () => (typeof TECHNIQUES === 'object' ? JSON.parse(JSON.stringify(TECHNIQUES)) : null),
+         techSCap: (h, l) => (typeof techSCap === 'function' ? techSCap(h, l) : null) };
 `;
 
 let _cache = null;
@@ -168,17 +180,20 @@ function load() {
     hasLabel: label => api.hasLabel(label),
     keywords: () => api.keywords(),
     accentFams: () => api.accentFams(),
+    techniques: () => api.techniques(),
+    techSCap: (h, l) => api.techSCap(h, l),
     // 既存の呼び出し { dictLabel, age, seed } は従来どおり。KLK-140 の任意オプション:
     //  labels（語の配列・dictLabel と併用不可）/ sliders（age 以外。-100..100）/ disp（'auto'|'light'|'dark'）/
     //  sameHue / accentHex・bgHex（固定）/ colorfam（COLORS の key）/
     //  mv（金属の色味バリエーションの key。colorfam が gold/silver のときだけ有効。KLK-140 改善ループ1）/
     //  baseHex（基準カラー。useBase を ON にして値を入れる。KLK-140 改善ループ2）/
-    //  accentfam（アクセントカラーの傾向。ACCENT_FAMS の key。KLK-142）
-    generate({ dictLabel, labels, age = 0, seed, sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam }) {
+    //  accentfam（アクセントカラーの傾向。ACCENT_FAMS の key。KLK-142）/
+    //  technique（配色の技法。TECHNIQUES の key。KLK-139）
+    generate({ dictLabel, labels, age = 0, seed, sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam, technique }) {
       if (dictLabel !== undefined && labels !== undefined) throw new HarnessError('dictLabel と labels は併用できない');
       const list = labels !== undefined ? labels : [dictLabel];
-      const hasOpt = [sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam].some(v => v !== undefined);
-      const opt = hasOpt ? { sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam } : null;
+      const hasOpt = [sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam, technique].some(v => v !== undefined);
+      const opt = hasOpt ? { sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam, technique } : null;
       try {
         return api.generate(list, Math.round(age * 100), seed === undefined ? api.initialSeed : seed, opt);
       } catch (e) {

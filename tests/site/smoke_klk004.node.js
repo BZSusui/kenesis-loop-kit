@@ -14,6 +14,7 @@
  *   D5 URL往復: syncURL → restoreFromURL で入力状態・seed・生成3案が一致する
  *   D6 URL不正値: 不正/欠損パラメータで例外を投げず fail-safe に復元する
  *   （KLK-142）D5 の往復にアクセントカラーの傾向（accentfam）を足し、D5c で ac キーの単独・不正値を見る
+ *   （KLK-139）D5 の往復に配色の技法（technique）を足し、D5d で tq キーの単独・不正値を見る
  *
  * 実行: node tests/site/smoke_klk004.node.js
  * 終了コード: 0=全PASS / 1=FAILあり / 2=ハーネス異常
@@ -101,6 +102,8 @@ function resetState() {
   });
   __mkInput('accentfam', '', 'radio', true);   // KLK-142: アクセントカラーの傾向
   COLORS.filter(c => ACCENT_FAMS[c.key]).forEach(c => __mkInput('accentfam', c.key, 'radio', false));
+  __mkInput('technique', '', 'radio', true);   // KLK-139: 配色の技法
+  TECHNIQUES.forEach(t => __mkInput('technique', t.key, 'radio', false));
   __mkInput('tone', '', 'radio', true);
   TONES.forEach(t => __mkInput('tone', t.key, 'radio', false));
   ['auto','light','dark'].forEach((v, i) => __mkInput('dispmode', v, 'radio', i === 0));
@@ -128,7 +131,7 @@ function captureState() {
   const val = (name) => (__inputs.find(i => i.name === name && i.checked) || {}).value ?? null;
   return JSON.stringify({
     colorfam: val('colorfam'), mvGold: val('mv-gold'), mvSilver: val('mv-silver'), accentfam: val('accentfam'),
-    tone: val('tone'), dispmode: val('dispmode'),
+    technique: val('technique'), tone: val('tone'), dispmode: val('dispmode'),
     kw: __kwInputs.filter(i => i.checked && i.value).map(i => i.value).sort(),
     sliders: Object.fromEntries(URL_SLIDERS.map(id => [id, +__ids[id].value])),
     useBase: __ids.useBase.checked, basePick: __ids.basePick.value, baseHex: __ids.baseHex.value,
@@ -271,6 +274,7 @@ check('D5 syncURL→restoreFromURL の往復で入力状態・seed・生成3案�
   setRadio('colorfam', 'gold');
   setRadio('mv-gold', 'pink');
   setRadio('accentfam', 'teal');  // KLK-142
+  setRadio('technique', 'tone-in-tone');  // KLK-139
   setRadio('tone', TONES[6].key); // deep
   setRadio('dispmode', 'dark');
   const genreKey = GENRE + '/' + Object.keys(KEYWORDS[GENRE])[0];
@@ -320,6 +324,23 @@ check('D5c アクセントカラーの傾向（ac）: 単独で URL に載り、
   assert(restoreFromURL() === true, '?ac=red 単独で false');
   const b = computeBase();
   assert(b.accentFam && b.accentFam.key === 'red' && b.hasInput, 'ac=red が computeBase に反映されない');
+  makePatterns(b, seed);
+});
+
+check('D5d 配色の技法（tq）: 単独で URL に載り、不正値は無視、tq だけでも復元する', () => {
+  resetState();
+  setRadio('technique', 'camaieu');
+  syncURL(true);
+  assert(__lastURL && /[?&]tq=camaieu(&|$)/.test(__lastURL), 'URL に tq=camaieu が無い: ' + __lastURL);
+  resetState();
+  location.search = '?tq=zzz&seed=5';
+  assert(restoreFromURL() === true, '?tq=zzz&seed=5 で false');
+  assert(JSON.parse(captureState()).technique === '', '不正値 tq=zzz が取り込まれた');
+  resetState();
+  location.search = '?tq=dyad';
+  assert(restoreFromURL() === true, '?tq=dyad 単独で false');
+  const b = computeBase();
+  assert(b.technique && b.technique.key === 'dyad' && b.hasInput, 'tq=dyad が computeBase に反映されない');
   makePatterns(b, seed);
 });
 

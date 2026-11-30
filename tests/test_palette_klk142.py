@@ -70,7 +70,10 @@ class TestKLK142Static(unittest.TestCase):
     def test_reset_event_init(self):
         h = self.html
         self.assertIn("document.querySelector('input[name=accentfam][value=\"\"]').checked = true;", h)
-        self.assertIn("'#colorfam input, #accentfam input, #keywords input, .panel .slider input'", h)
+        # 入力イベントのセレクタ（KLK-139 で '#technique input' が加わったため、完全一致ではなく含むかを見る）
+        m = re.search(r"document\.querySelectorAll\('(#colorfam input, [^']*\.panel \.slider input)'\)", h)
+        self.assertIsNotNone(m, "入力イベントのセレクタが見つからない")
+        self.assertIn("#accentfam input", m.group(1).split(", "))
         self.assertIn("buildColors();\nbuildAccentFams();", h)
 
     def test_url_key_and_notes(self):
