@@ -1,7 +1,7 @@
 # KLK-146 配色ジェネレーターで色相を持つ色の系統（アース・サンド・エクリュ・ヌード・サンセット）を選べるようにする のテストを
 # unittest スイートへ束ねるラッパー
 # - 動的検査: tests/site/smoke_klk146.node.js（D1-D13・Node.jsが無い環境ではskip）
-# - 静的検査: palette/index.html の FAMILIES の色相を持つ5行・色相の丸めの関数の置き場所・役割の除外と色相を残す項目・
+# - 静的検査: palette/index.html の FAMILIES の色相を持つ5行・色相の丸めの関数と定数の置き場所（tester 差し戻し 1 の穴・蛍光・色差を含む）・役割の除外と色相を残す項目・
 #   注記の文言と条件・版数・配布物の禁止語
 # - 実ブラウザ: ヘッドレス Chrome で注記と見出しの右の表示を見る（Chrome が無い環境では skip）
 # 設計: docs/designs/KLK-146.md §4.10.5
@@ -94,14 +94,20 @@ class TestKLK146Static(unittest.TestCase):
         h = self.html
         fs = h.index("function fitSpan(")
         ff = h.index("function fitFamily(")
-        for sig in ("const hueSpan = (hr) =>", "function fitHues("):
+        for sig in ("const hueSpan = (hr) =>", "const FAM_HSPAN0 = 270;", "const FAM_HGAP = 8;", "const FAM_DE = 0.03;",
+                    "function oklabOf(", "function fitHues(", "function fitHuesAvoid("):
             i = h.index(sig)
             self.assertLess(fs, i, sig + " は fitSpan より後")
             self.assertLess(i, ff, sig + " は fitFamily より前")
+        self.assertLess(h.index("function fitHues("), h.index("function fitHuesAvoid("), "fitHuesAvoid は fitHues の後")
+        self.assertIn("Math.max(mx - mn, FAM_HSPAN0)", self._func_body("function fitHues("))
         body = self._func_body("function fitFamily(")
         self.assertIn("if (R.h)", body)
-        self.assertIn("fitHues(", body)
+        self.assertIn("fitHuesAvoid(", body)
         self.assertIn("ex.keepHue[r]", body)
+        # tester 差し戻し 1: 色相を残す役割の蛍光（彩度を下げる）と、動かさない役割との色差
+        self.assertIn("while (neonish(hslToHex(...col[r])) && col[r][1] > R.s[0] + 1e-9)", body)
+        self.assertIn(">= FAM_DE", body)
         self.assertIn("keepHue", self._func_body("function familyExempt("))
         cb = self._func_body("function computeBase(")
         self.assertIn("const mainHue = family && family.range.h", cb)

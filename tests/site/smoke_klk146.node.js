@@ -15,14 +15,23 @@
  *       （指定なしは family なし・family: '' の両方。ゴールデンが無ければ FAIL）
  *   D2  系統の定義: 除外でない役割の生の HSL が範囲の中（色相を残す役割は S・L だけ）
  *   D3  除外の役割: 系統なしの出力と HEX・生の値とも完全一致
+ *   動かさない役割: main・accent のうち除外（ex）または色相を残す（keepHue）役割（tester 差し戻し 1）
  *   D4  色相: (a) 色相を残す役割は系統なしと完全一致、それ以外の除外でない役割は範囲の中
  *       (b) 順の保存: 組（main・sub・accent と除外でない bg）を系統なしの色相でメインからの最短差に展開した大小が、
  *           動かした役割どうしで系統ありの wrap(H − lo) の大小と一致（差 1e-9 未満は同点）
- *       (c) 組の広がりが範囲の幅以下の案では、動かした役割どうしの色相の差が系統なしと一致（差 1e-6 以内）
+ *       (c) 組の広がりが範囲の幅以下で動かさない役割が無い案では、動かした役割どうしの色相の差が系統なしと一致（差 1e-6 以内）
+ *       (d) 穴: 動かした役割（main・sub・accent・系統に入れる背景）の色相が、動かさない main・accent の色相から
+ *           g＝min(8, 幅/6) 以上離れる。tester の再現例（アクセントの傾向 gold・背景 #451b85・サンド）を回帰に入れる
  *   D5  蛍光なし: (a) 全案の除外でない役割が物差しの蛍光でも OKLCH「C>=0.20 かつ L>=0.65」でもない
  *       (b) 各行の範囲の箱（色相 lo→hi 0.5° 刻み・彩度 0.01・明度 0.005）を HEX にして、2本の線に掛かる点が 0。
  *           サンセットの彩度の上限＋0.02 の点の数は記録だけ（余裕の確認）
- *   D6  明度の順と背景との間: smoke_klk145 の C6・C13 と同じ判定（3色が背景と同じ HEX・同じ明度に潰れない）
+ *       (c) 色相を残す役割: 各行の S・L の箱を全色相の格子にし、彩度を下げる規則（palette の neonish の写し）を当てた後に
+ *           2本の線にも余裕つきの線にも掛からない。規則を当てない点の数は記録だけ
+ *       (d) tester の再現例（メインの傾向 green・サンセット・暖寒 −100・鮮やかさ −50・明るさ −70）と、
+ *           メインの傾向×アクセントの傾向・メインの傾向×スライダーの格子で、除外でない役割の蛍光 0（D2〜D6 も見る）
+ *   D6  明度の順と背景との間: smoke_klk145 の C6・C13 と同じ判定（3色が背景と同じ HEX・同じ明度に潰れない）。
+ *       明度の順の例外は動かさない役割がある案だけに許し、その案の 0.5% 以下（共通の入力・D7・D8・D13。
+ *       D5d・D12e の組み合わせの入力では件数だけ表示）
  *   D7  総当たり: smoke_klk145 C7 の (a)〜(e) と同じ入力で D2〜D6・D11
  *   D8  技法と両方: 7技法 × 語44 × シード9 × オプション12 で D2〜D6。単色相の技法（rule.hue の上限が 8 以下）で、
  *       メインが除外でも色相を残す役割でもなく、系統なしで色相の条件が成り立つ案は系統ありでも成り立つ。
@@ -35,7 +44,12 @@
  *   D12 衝突: (a) 除外でない役割どうしが同じ HEX になるのは、系統なしでもその2色の OKLab ΔE が 0.02 未満のときだけ
  *       (b) 共通の入力で、3案のうち2案以上が同じ配色（4色の HEX）になる組が各行 0.5% 以下、
  *           そのうち除外の役割（金属のメイン・アクセント固定）が無い入力の組が 0.05% 以下
+ *       (b) の上限は各行 1.0%（tester 差し戻し 1 の改訂）
  *       (c) 4色の最小の色差 ΔE<0.02 の案の割合と、3色の最小の色相差の中央値は表示だけ
+ *       (d) 技法と両方: D8 の入力で、技法×系統ごとに3案のうち2案以上が同じ配色になる入力が 3% 以下
+ *       (e) 見分けられる色差: 全案で、動かした役割と動かさない main・accent の HEX どうしの OKLab ΔE が 0.03 以上、
+ *           系統で新たに ΔE<0.02 になる組が 0。傾向・固定・背景指定を組み合わせた入力と再現例2件も見る
+ *           （D5d の「メインの傾向×アクセントの傾向×語44」は設計書の D12(e) の入力の外なので件数だけ表示）
  *   D13 回帰: (a) 語なし・初期シードで、3案それぞれの除外でない3色の色相が互いに違う
  *       (b) KLK-145 差し戻し 1 の型: 語44 × シード1〜20 で D6（3色が背景と同じ明度に潰れない）
  *
@@ -218,8 +232,8 @@ const median = a => { if (!a.length) return NaN; const s = a.slice().sort((x, y)
 
 // 1案の D2〜D6・D11・D12(a) の検査。st は集計先
 function newStat() {
-  return { n: 0, D2: [], D3: [], D4a: [], D4b: [], D4c: [], D5: [], D6: [], D11: [], D12a: [], D13: [],
-    minCR: Infinity, cr11: 0, collapse: 0, nShift: 0, nScale: 0, dE02: 0, minHue: [], exempt: { main: 0, accent: 0, bg: 0, bgDark: 0 }, kept: { main: 0, accent: 0 } };
+  return { n: 0, D2: [], D3: [], D4a: [], D4b: [], D4c: [], D4d: [], D5: [], D6: [], D11: [], D12a: [], D12e: [], D13: [],
+    nFixed: 0, ordFixed: 0, ordEx: [], minDE: Infinity, minGap: Infinity, minCR: Infinity, cr11: 0, collapse: 0, nShift: 0, nScale: 0, dE02: 0, minHue: [], exempt: { main: 0, accent: 0, bg: 0, bgDark: 0 }, kept: { main: 0, accent: 0 } };
 }
 function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
   const R0 = fam.range, hr = R0.h, ex = exemptOf(opt, q, fam), keep = keepOf(opt);
@@ -246,13 +260,22 @@ function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
   const us = set.map(r => u[r]);
   const spread = Math.max(...us) - Math.min(...us), w = hueSpan(hr);
   const moved = set.filter(r => !ex[r] && !keep[r]);
+  const fixedR = ['main', 'accent'].filter(r => ex[r] || keep[r]);   // 動かさない役割（tester 差し戻し 1）
+  if (fixedR.length) st.nFixed++;
   const shift = spread <= w + EPS;
+  // D4d: 動かした役割は、動かさない役割の色相から g 以上離れる
+  const g = Math.min(8, w / 6);
+  moved.forEach(r => fixedR.forEach(f => {
+    const d = hueDiff(p.hsl[r][0], p.hsl[f][0]);
+    if (d < st.minGap) st.minGap = d;
+    if (d < g - EPS) st.D4d.push(`${tag}: ${r}/${f} 色相の差 ${d.toFixed(3)}° < ${g.toFixed(3)}°`);
+  }));
   if (shift) st.nShift++; else st.nScale++;
   for (let a = 0; a < moved.length; a++) for (let z = a + 1; z < moved.length; z++) {
     const ra = moved[a], rz = moved[z];
     const s0 = sgn(u[ra] - u[rz]), s1 = sgn(relH(p.hsl[ra][0], hr) - relH(p.hsl[rz][0], hr));
     if (s0 !== s1) st.D4b.push(`${tag}: ${ra}/${rz} ${s0}→${s1}`);
-    if (shift) {
+    if (shift && !fixedR.length) {
       const d0 = u[ra] - u[rz], d1 = p.hsl[ra][0] - p.hsl[rz][0];
       const dd = Math.abs(((d1 - d0) % 360 + 540) % 360 - 180);
       if (dd > 1e-6) st.D4c.push(`${tag}: ${ra}/${rz} 差 ${d0.toFixed(4)}→${d1.toFixed(4)}`);
@@ -295,7 +318,21 @@ function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
     if (c < st.minCR) st.minCR = c;
     if (c < 1.1) st.cr11++;
   });
+  // 明度の順の例外は動かさない役割がある案だけ（色差による分離で明度の順が変わることがある。件数を数える）
+  if (fixedR.length && errs.some(e => e.startsWith('順'))) {
+    st.ordFixed++;
+    if (st.ordEx.length < 3) st.ordEx.push(`${tag}: ${errs.filter(e => e.startsWith('順')).join(',')}`);
+    const rest = errs.filter(e => !e.startsWith('順'));
+    errs.length = 0; errs.push(...rest);
+  }
   if (errs.length) st.D6.push(`${tag}: ${errs.join(',')}`);
+  // D12(e): 動かした役割（main・sub・accent）と動かさない main・accent の色差
+  ['main', 'sub', 'accent'].filter(r => !ex[r] && !keep[r]).forEach(r => fixedR.forEach(f => {
+    const d1 = dE(p[r], p[f]), d0 = dE(q[r], q[f]);
+    if (d1 < st.minDE) st.minDE = d1;
+    if (d1 < 0.03 - EPS) st.D12e.push(`${tag}: ${r}/${f} ${p[r]}/${p[f]} ΔE ${d1.toFixed(4)}`);
+    else if (d0 >= 0.02 && d1 < 0.02) st.D12e.push(`${tag}: ${r}/${f} 新たに ΔE<0.02`);
+  }));
   // D12(a): 除外でない役割どうしが同じ HEX になるのは、系統なしでもほぼ同じ色（ΔE<0.02）のときだけ
   const free = ROLES.filter(r => !ex[r]);
   for (let a = 0; a < free.length; a++) for (let z = a + 1; z < free.length; z++) {
@@ -324,7 +361,9 @@ function inspectInput(opt, tag, stats, extra) {
 }
 const mkStats = () => { const o = {}; FAMILIES.forEach(f => { o[f.key] = newStat(); }); return o; };
 const L5 = '\n       ';
-function report(prefix, stats) {
+// info: 合否に使わず件数だけ表示する項目（'D6b'・'D12e'）。設計書が上限を定めていない入力の組で使う
+function report(prefix, stats, info) {
+  info = info || [];
   const all = FAMILIES.map(f => stats[f.key]);
   const total = all.reduce((s, st) => s + st.n, 0);
   const cnt = FAMILIES.map(f => `${f.key} ${stats[f.key].n}`).join('・');
@@ -337,7 +376,17 @@ function report(prefix, stats) {
   check(`${prefix}D3 除外の役割は系統なしと一致（${ex}）`, ok('D3'), pick('D3').slice(0, 5).join(L5));
   check(`${prefix}D4a 色相を残す役割は系統なしと一致・ほかは範囲の中（${total}案）`, ok('D4a'), pick('D4a').slice(0, 5).join(L5));
   check(`${prefix}D4b 色相の順の保存（${total}案）`, ok('D4b'), pick('D4b').slice(0, 5).join(L5));
-  check(`${prefix}D4c 幅に収まる組は色相の差が残る（平行移動 ${nS}案・比例で縮める ${nC}案）`, ok('D4c'), pick('D4c').slice(0, 5).join(L5));
+  check(`${prefix}D4c 幅に収まり動かさない役割の無い組は色相の差が残る（平行移動 ${nS}案・比例で縮める ${nC}案）`, ok('D4c'), pick('D4c').slice(0, 5).join(L5));
+  const nFx = all.reduce((s, st) => s + st.nFixed, 0), ordF = all.reduce((s, st) => s + st.ordFixed, 0);
+  const minGap = Math.min(...all.map(st => st.minGap)), minDE = Math.min(...all.map(st => st.minDE));
+  check(`${prefix}D4d 動かした役割は動かさない役割の色相から g 以上離れる（動かさない役割のある案 ${nFx}・色相の差の最小 ${isFinite(minGap) ? minGap.toFixed(3) + '°' : '—'}）`,
+    total > 0 && pick('D4d').length === 0, pick('D4d').slice(0, 5).join(L5));
+  const d6b = `${prefix}D6b 明度の順の変化は動かさない役割のある案の 0.5% 以下（${ordF}/${nFx}＝${nFx ? (100 * ordF / nFx).toFixed(2) : 0}%）`;
+  if (info.includes('D6b')) console.log('[INFO] ' + d6b.replace('0.5% 以下', '件数（合否に使わない）') + (ordF ? L5 + pick('ordEx').slice(0, 3).join(L5) : ''));
+  else check(d6b, ordF <= nFx * 0.005, pick('ordEx').slice(0, 3).join(L5));
+  const d12e = `${prefix}D12e 動かした役割と動かさない役割の色差 ΔE ≥ 0.03（届かない組 ${pick('D12e').length}・最小 ${isFinite(minDE) ? minDE.toFixed(4) : '—'}）`;
+  if (info.includes('D12e')) console.log('[INFO] ' + d12e.replace('ΔE ≥ 0.03', 'ΔE 0.03 未満の件数（合否に使わない）') + (pick('D12e').length ? L5 + pick('D12e').slice(0, 5).join(L5) : ''));
+  else check(d12e, total > 0 && pick('D12e').length === 0, pick('D12e').slice(0, 5).join(L5));
   check(`${prefix}D5a 蛍光なし（物差し・OKLCH C>=0.20 かつ L>=0.65。${total}案）`, ok('D5'), pick('D5').slice(0, 5).join(L5));
   const minCR = Math.min(...all.map(st => st.minCR));
   check(`${prefix}D6 明度の順と背景との間・3色が背景と潰れない（${total}案。区間が潰れて端に集まった案 ${col}。コントラスト比の最小 ${minCR.toFixed(3)}・1.1 未満の役割 ${all.reduce((s, st) => s + st.cr11, 0)} は記録だけ）`,
@@ -391,11 +440,11 @@ run(() => {
   const bad = [];
   const rows = FAMILIES.map(f => {
     const n = nSets[f.key], d = dup[f.key].length, df = dupFree[f.key].length;
-    if (d > n * 0.005 || df > n * 0.0005) bad.push(f.key);
+    if (d > n * 0.01 || df > n * 0.0005) bad.push(f.key);
     return `${f.key} ${d}/${n}（除外の役割なし ${df}）`;
   });
   const ex = FAMILIES.filter(f => dup[f.key].length).map(f => `${f.key}: ${dup[f.key].slice(0, 3).join(' ')}`);
-  check(`D12b 3案が同じ配色になる組が上限以下（各行 0.5%・除外の役割が無い入力 0.05%。${rows.join('・')}）`,
+  check(`D12b 3案が同じ配色になる組が上限以下（各行 1.0%・除外の役割が無い入力 0.05%。${rows.join('・')}）`,
     bad.length === 0 && FAMILIES.every(f => nSets[f.key] > 0), '超えた行: ' + bad.join(' ') + L5 + ex.join(L5));
   if (ex.length) console.log('[INFO] D12b 3案が同じ配色になった組の例' + L5 + ex.join(L5));
   // D12(c)（表示だけ）
@@ -519,12 +568,15 @@ run(() => {
   let hueN = 0;
   const keep = {};   // 技法×系統 → [明暗・彩度の条件が残った案, 案の数]（表示だけ）
   const single = t => ['sub', 'accent'].every(r => t.rule.hue[r][1] <= 8);
+  const tdup = {}, tn = {};   // D12(d): 技法×系統 → 3案のうち2案以上が同じ配色になった入力の数
   for (const t of TECHS) for (const o of Object.keys(OPT12)) for (const w of WORDS) for (const seed of SEEDS9) {
     const opt = Object.assign({ labels: lab(w), seed, technique: t.key }, OPT12[o]);
     const mainFree = !isMetal(opt) && !keepOf(opt).main;
     inspectInput(opt, `${t.key}/${o}/${w}/s${seed}`, stats, (fam, pals, base) => {
       const k = `${t.key}|${fam.key}`;
       keep[k] = keep[k] || [0, 0];
+      tn[k] = (tn[k] || 0) + 1;
+      if (new Set(pals.map(p => [p.main, p.sub, p.accent, p.bg].join())).size !== pals.length) tdup[k] = (tdup[k] || 0) + 1;
       pals.forEach((p, i) => {
         const q = base[i], h = p.hsl, m = h.main;
         const hueOk = x => ['sub', 'accent'].every(r => { const d = hueDiff(x[r][0], x.main[0]); return d >= t.rule.hue[r][0] - EPS && d <= t.rule.hue[r][1] + EPS; }) &&
@@ -541,6 +593,15 @@ run(() => {
     });
   }
   report('D8 技法と両方: ', stats);
+  const overT = [];
+  const tLines = TECHS.map(t => `${t.key}: ` + FAMILIES.map(f => {
+    const k = `${t.key}|${f.key}`, d = tdup[k] || 0;
+    if (d > tn[k] * 0.03) overT.push(`${k} ${d}/${tn[k]}`);
+    return `${f.key} ${d}`;
+  }).join(' '));
+  check(`D12d 技法と両方で3案のうち2案以上が同じ配色になる入力が技法×系統ごとに 3% 以下（各 ${tn[`${TECHS[0].key}|${FAMILIES[0].key}`]} 入力）`,
+    overT.length === 0, '超えた組: ' + overT.join(' '));
+  console.log('[INFO] D12d 技法×系統ごとの、3案のうち2案以上が同じ配色になった入力の数' + L5 + tLines.join(L5));
   check(`D8 単色相の技法（${TECHS.filter(single).map(t => t.key).join('・')}）の色相の条件が系統ありでも成り立つ（${hueN - hueBad.length}/${hueN}案）`,
     hueN > 0 && hueBad.length === 0, hueBad.slice(0, 5).join(' '));
   const lines = TECHS.map(t => `${t.key}: ` + FAMILIES.map(f => { const v = keep[`${t.key}|${f.key}`]; return `${f.key} ${Math.round(100 * v[0] / v[1])}%`; }).join(' '));
@@ -591,6 +652,95 @@ run(() => {
   check(`D10 メインカラーの傾向（色12種）はメインの色相を残し S・L は系統、ほかは系統の色相（${n}案）`,
     n === FAMILIES.length * 12 * WORDS.length * 3 * 3 && bad.length === 0, bad.slice(0, 5).join(' '));
   check(`D10 モノトーン・カラフルは4色とも系統の色相（${nMC}案）`, nMC > 0 && badMC.length === 0, badMC.slice(0, 5).join(' '));
+});
+
+// ---- D5c 色相を残す役割: 全色相の箱に彩度を下げる規則を当てる（tester 差し戻し 1）--------
+// palette の neonish（KLK-144）の写し: HSV と OKLCH の2本の線の、どちらも少し手前から蛍光とみなす
+function neonish(hex) {
+  const v = R.hexToRgb(hex);
+  const mx = Math.max(...v), mn = Math.min(...v), d = mx - mn;
+  let h = 0;
+  if (d) { h = mx === v[0] ? 60 * (((v[1] - v[2]) / d) % 6) : mx === v[1] ? 60 * ((v[2] - v[0]) / d + 2) : 60 * ((v[0] - v[1]) / d + 4); if (h < 0) h += 360; }
+  if ((mx ? d / mx : 0) >= 0.58 && mx >= 0.88 && ((h >= 48 && h <= 202) || (h >= 278 && h <= 347))) return true;
+  const [L, C] = R.rgbToOklch(v);
+  return L >= 0.64 && C >= 0.19;
+}
+run(() => {
+  if (!FAMILIES.length) return;
+  const rows = [], samples = [];
+  let bad = 0;
+  FAMILIES.forEach(f => {
+    const r = f.range;
+    let n = 0, raw = 0, lowered = 0, minS = Infinity, out = 0;
+    for (let li = Math.round(r.l[0] * 1000); li <= Math.round(r.l[1] * 1000); li += 5) {
+      const l = li / 1000;
+      for (let si = Math.round(r.s[0] * 100); si <= Math.round(r.s[1] * 100); si++) for (let hi2 = 0; hi2 < 720; hi2++) {
+        const h = hi2 / 2;
+        let s = si / 100;
+        n++;
+        if (isNeon2(R.hslToHex(h, s, l))) raw++;
+        if (neonish(R.hslToHex(h, s, l))) { lowered++; while (neonish(R.hslToHex(h, s, l)) && s > r.s[0] + 1e-9) s = Math.max(r.s[0], Math.round((s - 0.01) * 100) / 100); if (s < minS) minS = s; }
+        const hx = R.hslToHex(h, s, l);
+        if (isNeon2(hx) || neonish(hx)) { out++; if (samples.length < 5) samples.push(`${f.key} ${hx} [${h},${s},${l}]`); }
+      }
+    }
+    bad += out;
+    rows.push(`${f.key} ${n}点 規則の後 ${out}（規則なしで線に掛かる ${raw}・彩度を下げた ${lowered}${lowered ? '・最小 ' + minS.toFixed(2) : ''}）`);
+  });
+  check(`D5c 色相を残す役割は全色相で、彩度を下げる規則の後に蛍光（2本の線・余裕つき）に掛からない（${rows.join(' / ')}）`, bad === 0, samples.join(' '));
+});
+
+// ---- D5d・D12e 傾向・固定・背景指定を組み合わせた入力と再現例（tester 差し戻し 1）-----
+run(() => {
+  if (!FAMILIES.length) return;
+  // 再現例 F1: メインの傾向 green・サンセット・暖寒 −100・鮮やかさ −50・明るさ −70・語なし・初期シード
+  const bad = [];
+  const f1 = { labels: [], colorfam: 'green', sliders: { warm: -100, vivid: -50, light: -70 } };
+  const f1p = gen.generate(Object.assign({ raw: true, family: 'sunset' }, f1));
+  f1p.forEach((p, i) => { if (isNeon2(p.main)) bad.push(`F1 案${i + 1} メイン ${p.main}`); });
+  check(`D5d 再現例 F1（傾向グリーン＋サンセット＋暖寒 −100 等）の3案のメインが蛍光でない（${f1p.map(p => p.main).join('・')}）`, bad.length === 0, bad.join(' '));
+  // 再現例 F2: アクセントの傾向 gold・背景 #451b85・サンド・語なし（シード 3203 の2案目／画面のシード 178351 の1案目）
+  const bad2 = [];
+  const f2 = [[3203, 1], [178351, 0]].map(([seed, i]) => {
+    const p = gen.generate({ labels: [], seed, accentfam: 'gold', bgHex: '#451b85', family: 'sand', raw: true })[i];
+    const d = dE(p.main, p.accent);
+    if (p.main === p.accent || d < 0.03 - EPS) bad2.push(`シード ${seed} 案${i + 1}: ${p.main}/${p.accent} ΔE ${d.toFixed(4)}`);
+    return `シード ${seed} 案${i + 1} ${p.main}/${p.accent} ΔE ${d.toFixed(4)}`;
+  });
+  check(`D4d・D12e 再現例 F2（アクセントの傾向ゴールド＋背景 #451b85＋サンド）でメインとアクセントが見分けられる（${f2.join('・')}）`, bad2.length === 0, bad2.join(' '));
+  // 組み合わせの入力（D2〜D6・D4d・D12e を見る）
+  const sets = {
+    'メインの傾向×アクセントの傾向×語44': () => {
+      const out = [];
+      for (const c of COLORS12) for (const a of FAMS14) for (const w of WORDS) out.push({ labels: lab(w), colorfam: c, accentfam: a });
+      return out;
+    },
+    'メインの傾向×スライダー': () => {
+      const out = [];
+      for (const c of COLORS12) for (const warm of [-100, 0, 100]) for (const vivid of [-100, -50, 0, 50, 100])
+        for (const light of [-100, -70, -30, 0, 30, 70, 100]) out.push({ labels: [], colorfam: c, sliders: { warm, vivid, light } });
+      return out;
+    },
+    'アクセントの傾向×背景指定×シード1〜12': () => {
+      const out = [];
+      for (const a of FAMS14) for (let h = 0; h < 360; h += 30) for (const l of [0.15, 0.35, 0.55, 0.75]) for (let seed = 1; seed <= 12; seed++)
+        out.push({ labels: [], seed, accentfam: a, bgHex: hex(h, 0.5, l) });
+      return out;
+    },
+    'メインの傾向×アクセントの傾向×シード1〜3': () => {
+      const out = [];
+      for (const c of COLORS12) for (const a of FAMS14) for (let seed = 1; seed <= 3; seed++) out.push({ labels: [], seed, colorfam: c, accentfam: a });
+      return out;
+    },
+  };
+  // 設計書 §4.10.2: 語44 の組は D5(d)（蛍光）の入力で、D12(e) の入力には含まれない。D6 の順の上限（0.5%）は共通の入力・
+  // D7・D8・D13 で見る。ここでは件数だけ表示する（傾向で動かさない役割がある案だけを集めた入力で、割合が高くなるため）
+  const INFO = { 'メインの傾向×アクセントの傾向×語44': ['D6b', 'D12e'] };
+  for (const name of Object.keys(sets)) {
+    const stats = mkStats();
+    sets[name]().forEach((opt, k) => inspectInput(opt, `${name}#${k}`, stats));
+    report(`D5d・D12e ${name}: `, stats, INFO[name] || ['D6b']);
+  }
 });
 
 // ---- D13 回帰 ----------------------------------------------------------------

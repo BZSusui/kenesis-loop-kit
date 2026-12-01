@@ -1500,14 +1500,24 @@ function fitSpan(vals, lo, hi) {
 }
 // KLK-146: 色相の範囲 hr = [lo, hi] の幅（lo から色相が増える向きに hi まで）
 const hueSpan = (hr) => wrap(hr[1] - hr[0]);
+const FAM_HSPAN0 = 270;   // 比例で縮めるときの最小の広がり（度。tester 差し戻し 1）
+const FAM_HGAP = 8;       // 動かさない役割の色相の前後に空ける穴の最大（度。実際は min(FAM_HGAP, 幅/6)）
+const FAM_DE = 0.03;      // 動かした役割と動かさない役割の、見分けられる色差の下限（OKLab ΔE）
+function oklabOf(hex) {   // HEX → OKLab [L, a, b]（neonish と同じ式）
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255).map(c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * q, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * q];
+}
 // 色相の組 hs を、基準の色相 ref からの最短の差で展開し、範囲 hr へまとめて入れる。
 // 幅に収まれば最短の向きへ平行移動（入っていれば動かさない。同じ距離なら色相が小さくなる向き）、
-// 収まらなければ比例で縮めて範囲いっぱいに並べる（順は残る）
+// 収まらなければ、広がりを max(広がり, FAM_HSPAN0) で割った比で縮めてから平行移動する（順は残る）
 function fitHues(hs, ref, hr) {
   const w = hueSpan(hr);
   const u = hs.map(x => ref + (((x - ref + 540) % 360) - 180));
   const mn = Math.min(...u), mx = Math.max(...u);
-  if (mx - mn > w + 1e-12) return u.map(v => wrap(hr[0] + (v - mn) * w / (mx - mn)));
+  if (mx - mn > w + 1e-12) return fitHues(u.map(v => mn + (v - mn) * w / Math.max(mx - mn, FAM_HSPAN0)), ref, hr);
   let best = null;
   const k0 = Math.floor((mn - hr[0]) / 360);
   for (let k = k0 - 1; k <= k0 + 1; k++) {   // 360° ずつずらした範囲の写しのうち、動かす量が最も小さいもの
@@ -1516,6 +1526,27 @@ function fitHues(hs, ref, hr) {
     if (best === null || Math.abs(d) < Math.abs(best)) best = d;
   }
   return u.map(v => wrap(v + best));
+}
+// fixedH（動かさない役割の実際の色相）の前後 g° を範囲の「穴」とし、fitHues で並べた結果がどれかの穴に掛かるときだけ、
+// 範囲の中の位置 t（0〜w）を穴を除いた長さ w2 へ比例で写し、穴を飛ばして元の範囲へ戻す（順は残る。tester 差し戻し 1）
+function fitHuesAvoid(hs, ref, hr, fixedH) {
+  const w = hueSpan(hr), g = Math.min(FAM_HGAP, w / 6);
+  const H0 = fitHues(hs, ref, hr);
+  const wins = [];
+  fixedH.forEach(x => { const t = wrap(x - hr[0]); [t - 360, t, t + 360].forEach(tt => {
+    const a = Math.max(0, tt - g), b = Math.min(w, tt + g); if (a < b) wins.push([a, b]); }); });
+  const near = H0.some(y => fixedH.some(x => Math.abs(((y - x + 540) % 360) - 180) < g - 1e-9));
+  if (!wins.length || !near) return H0;
+  wins.sort((p, q) => p[0] - q[0]);
+  const m = [];   // 重なる穴をつなぐ
+  wins.forEach(v => { if (m.length && v[0] <= m[m.length - 1][1]) m[m.length - 1][1] = Math.max(m[m.length - 1][1], v[1]); else m.push(v.slice()); });
+  const segs = [];   // 穴を除いた区間
+  let s0 = 0;
+  m.forEach(([a, b]) => { if (a > s0) segs.push([s0, a]); s0 = Math.max(s0, b); });
+  if (s0 < w) segs.push([s0, w]);
+  const w2 = segs.reduce((s, [a, b]) => s + b - a, 0);
+  const toT = v => { let acc = 0; for (const [a, b] of segs) { if (v <= acc + (b - a) + 1e-12) return a + (v - acc); acc += b - a; } return segs[segs.length - 1][1]; };
+  return H0.map(y => wrap(hr[0] + toT(wrap(y - hr[0]) * w2 / w)));
 }
 // 最終段: 系統の範囲へ入れる。ex（役割ごとの真偽）が真の役割は触らない
 function fitFamily(c, bgc, fam, ex) {
@@ -1542,10 +1573,44 @@ function fitFamily(c, bgc, fam, ex) {
     if (col[r][1] * k > R.c) col[r][1] = R.c / k;
   });
   if (R.h) {   // KLK-146: 色相を持つ系統。3色（と系統に入れる背景）の色相をまとめて範囲へ入れる。
-               // 触らない役割（ex）と色相を残す役割（ex.keepHue）は動かさず、並べる位置の基準にだけ使う
+               // 触らない役割（ex）と色相を残す役割（ex.keepHue）は動かさず、並べる位置の基準と「穴」（fitHuesAvoid）に使う
     const set = ['main', 'sub', 'accent'].concat(ex.bg ? [] : ['bg']);
-    const Hs = fitHues(set.map(r => col[r][0]), c.main[0], R.h);
+    const fixedH = ['main', 'accent'].filter(r => ex[r] || ex.keepHue[r]).map(r => col[r][0]);
+    const Hs = fitHuesAvoid(set.map(r => col[r][0]), c.main[0], R.h, fixedH);
     set.forEach((r, i) => { if (!ex[r] && !ex.keepHue[r]) col[r][0] = Hs[i]; });
+    // 色相を残す役割は範囲の外の色相も取るので、蛍光の線（余裕つき）に掛かる間は彩度を 0.01 ずつ下げる（tester 差し戻し 1）
+    ['main', 'accent'].filter(r => !ex[r] && ex.keepHue[r]).forEach(r => {
+      while (neonish(hslToHex(...col[r])) && col[r][1] > R.s[0] + 1e-9) col[r][1] = Math.max(R.s[0], Math.round((col[r][1] - 0.01) * 100) / 100);
+    });
+    // 動かした役割（main・sub・accent）を、動かさない main・accent（ex または keepHue）と見分けられる色差 FAM_DE 以上にする。
+    // 足りなければ、明度（順を保つ）→ 彩度 → 明度と彩度（順を保つ）→ 明度（順は問わない）の順に、最小限ずらす。
+    // 明度は [clo, chi]（背景から FAM_GAP 離した側の区間）、彩度は系統の範囲の中だけで動かす
+    const fixedR = ['main', 'accent'].filter(r => ex[r] || ex.keepHue[r]);
+    if (fixedR.length) ['main', 'sub', 'accent'].filter(r => !ex[r] && !ex.keepHue[r]).forEach(r => {
+      const fx = fixedR.map(q => oklabOf(hslToHex(...col[q])));
+      const ok = (l, s) => { const o = oklabOf(hslToHex(col[r][0], s, l)); return fx.every(f => Math.hypot(o[0] - f[0], o[1] - f[1], o[2] - f[2]) >= FAM_DE); };
+      if (ok(col[r][2], col[r][1])) return;
+      const others = ['main', 'sub', 'accent'].filter(o => o !== r && !ex[o]);
+      const keepsOrder = l => others.every(o => Math.sign(col[r][2] - col[o][2]) === Math.sign(l - col[o][2]) || Math.abs(col[r][2] - col[o][2]) < 1e-9);
+      const L0 = col[r][2], S0 = col[r][1];
+      const tryL = (strict) => { for (let k = 1; k <= 200; k++) for (const sg of [-1, 1]) {
+          const l = Math.round((L0 + sg * k * 0.005) * 1e6) / 1e6;
+          if (l < clo - 1e-9 || l > chi + 1e-9 || (strict && !keepsOrder(l))) continue;
+          if (ok(l, S0)) return l; } return null; };
+      const tryS = () => { if (R.s) for (let k = 1; k <= 100; k++) for (const sg of [-1, 1]) {
+          const s = Math.round((S0 + sg * k * 0.01) * 100) / 100;
+          if (s < R.s[0] - 1e-9 || s > R.s[1] + 1e-9) continue;
+          if (ok(L0, s)) return s; } return null; };
+      const tryLS = () => { if (R.s) for (let d = 2; d <= 160; d++) for (let a = 1; a < d; a++) for (const sl of [-1, 1]) for (const ss of [-1, 1]) {
+          const l = Math.round((L0 + sl * a * 0.005) * 1e6) / 1e6, s = Math.round((S0 + ss * (d - a) * 0.01) * 100) / 100;
+          if (l < clo - 1e-9 || l > chi + 1e-9 || s < R.s[0] - 1e-9 || s > R.s[1] + 1e-9 || !keepsOrder(l)) continue;
+          if (ok(l, s)) return [l, s]; } return null; };
+      let v = tryL(true); if (v !== null) { col[r][2] = v; return; }
+      v = tryS(); if (v !== null) { col[r][1] = v; return; }
+      const ls = tryLS(); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return; }
+      v = tryL(false); if (v !== null) { col[r][2] = v; return; }
+      // どれでも届かないとき（試算では 0 件）は、そのまま
+    });
   }
   return { c: { main: col.main, sub: col.sub, accent: col.accent }, bgc: col.bg };
 }
