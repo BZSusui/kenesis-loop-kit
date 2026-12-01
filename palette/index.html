@@ -1582,13 +1582,13 @@ function fitFamily(c, bgc, fam, ex) {
     ['main', 'accent'].filter(r => !ex[r] && ex.keepHue[r]).forEach(r => {
       while (neonish(hslToHex(...col[r])) && col[r][1] > R.s[0] + 1e-9) col[r][1] = Math.max(R.s[0], Math.round((col[r][1] - 0.01) * 100) / 100);
     });
-    // 動かした役割（main・sub・accent）を、動かさない main・accent（ex または keepHue）と見分けられる色差 FAM_DE 以上にする。
-    // 足りなければ、明度（順を保つ）→ 彩度 → 明度と彩度（順を保つ）→ 明度（順は問わない）の順に、最小限ずらす。
-    // 明度は [clo, chi]（背景から FAM_GAP 離した側の区間）、彩度は系統の範囲の中だけで動かす
-    const fixedR = ['main', 'accent'].filter(r => ex[r] || ex.keepHue[r]);
-    if (fixedR.length) ['main', 'sub', 'accent'].filter(r => !ex[r] && !ex.keepHue[r]).forEach(r => {
+    // 役割 r を、fixedR の役割と見分けられる色差 FAM_DE 以上にする（色相は変えない）。足りなければ、明度（順を保つ）→ 彩度 →
+    // 明度と彩度（順を保つ）→ 明度（順は問わない）→ 明度と彩度（順は問わない）の順に、最小限ずらす。
+    // 明度は [clo, chi]（背景から FAM_GAP 離した側の区間）、彩度は系統の範囲の中だけで動かす。noNeon は蛍光の手前の線も避ける
+    const separate = (r, fixedR, noNeon) => {
       const fx = fixedR.map(q => oklabOf(hslToHex(...col[q])));
-      const ok = (l, s) => { const o = oklabOf(hslToHex(col[r][0], s, l)); return fx.every(f => Math.hypot(o[0] - f[0], o[1] - f[1], o[2] - f[2]) >= FAM_DE); };
+      const ok = (l, s) => { const hx = hslToHex(col[r][0], s, l), o = oklabOf(hx);
+        return (!noNeon || !neonish(hx)) && fx.every(f => Math.hypot(o[0] - f[0], o[1] - f[1], o[2] - f[2]) >= FAM_DE); };
       if (ok(col[r][2], col[r][1])) return;
       const others = ['main', 'sub', 'accent'].filter(o => o !== r && !ex[o]);
       const keepsOrder = l => others.every(o => Math.sign(col[r][2] - col[o][2]) === Math.sign(l - col[o][2]) || Math.abs(col[r][2] - col[o][2]) < 1e-9);
@@ -1601,16 +1601,23 @@ function fitFamily(c, bgc, fam, ex) {
           const s = Math.round((S0 + sg * k * 0.01) * 100) / 100;
           if (s < R.s[0] - 1e-9 || s > R.s[1] + 1e-9) continue;
           if (ok(L0, s)) return s; } return null; };
-      const tryLS = () => { if (R.s) for (let d = 2; d <= 160; d++) for (let a = 1; a < d; a++) for (const sl of [-1, 1]) for (const ss of [-1, 1]) {
+      const tryLS = (strict) => { if (R.s) for (let d = 2; d <= 160; d++) for (let a = 1; a < d; a++) for (const sl of [-1, 1]) for (const ss of [-1, 1]) {
           const l = Math.round((L0 + sl * a * 0.005) * 1e6) / 1e6, s = Math.round((S0 + ss * (d - a) * 0.01) * 100) / 100;
-          if (l < clo - 1e-9 || l > chi + 1e-9 || s < R.s[0] - 1e-9 || s > R.s[1] + 1e-9 || !keepsOrder(l)) continue;
+          if (l < clo - 1e-9 || l > chi + 1e-9 || s < R.s[0] - 1e-9 || s > R.s[1] + 1e-9 || (strict && !keepsOrder(l))) continue;
           if (ok(l, s)) return [l, s]; } return null; };
       let v = tryL(true); if (v !== null) { col[r][2] = v; return; }
       v = tryS(); if (v !== null) { col[r][1] = v; return; }
-      const ls = tryLS(); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return; }
+      let ls = tryLS(true); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return; }
       v = tryL(false); if (v !== null) { col[r][2] = v; return; }
-      // どれでも届かないとき（試算では 0 件）は、そのまま
-    });
+      ls = tryLS(false); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return; }
+      // どれでも届かないときは、そのまま（テストで件数を数える）
+    };
+    // 色相を残すアクセントが、動かさないメイン（色相を残す・金属）と見分けられないときは、アクセントの明度・彩度をずらす
+    // （メインが優先。色相は残す。蛍光の手前の線も避ける。KLK-146 tester 差し戻し 1 の続き）
+    if (!ex.accent && ex.keepHue.accent && (ex.main || ex.keepHue.main)) separate('accent', ['main'], true);
+    // 動かした役割（main・sub・accent）を、動かさない main・accent（ex または keepHue）と見分けられる色差 FAM_DE 以上にする
+    const fixedR = ['main', 'accent'].filter(r => ex[r] || ex.keepHue[r]);
+    if (fixedR.length) ['main', 'sub', 'accent'].filter(r => !ex[r] && !ex.keepHue[r]).forEach(r => separate(r, fixedR, false));
   }
   return { c: { main: col.main, sub: col.sub, accent: col.accent }, bgc: col.bg };
 }
