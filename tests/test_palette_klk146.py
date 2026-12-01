@@ -107,7 +107,10 @@ class TestKLK146Static(unittest.TestCase):
         self.assertIn("ex.keepHue[r]", body)
         # tester 差し戻し 1: 色相を残す役割の蛍光（彩度を下げる）と、動かさない役割との色差
         self.assertIn("while (neonish(hslToHex(...col[r])) && col[r][1] > R.s[0] + 1e-9)", body)
-        self.assertIn(">= FAM_DE", body)
+        # tester 差し戻し 2: メイン・サブ・アクセントのどの2色にも必要な色差（FAM_DE）を当て、優先は メイン＞アクセント＞サブ
+        self.assertIn("const need = (r, t) =>", body)
+        self.assertIn("if (fixedT(r) || fixedT(t)) return FAM_DE;", body)
+        self.assertIn("const order = ['main', 'accent', 'sub'].filter(r => !ex[r]);", body)
         self.assertIn("keepHue", self._func_body("function familyExempt("))
         cb = self._func_body("function computeBase(")
         self.assertIn("const mainHue = family && family.range.h", cb)

@@ -1585,13 +1585,17 @@ function fitFamily(c, bgc, fam, ex) {
     // 役割 r を、fixedR の役割と見分けられる色差 FAM_DE 以上にする（色相は変えない）。足りなければ、明度（順を保つ）→ 彩度 →
     // 明度と彩度（順を保つ）→ 明度（順は問わない）→ 明度と彩度（順は問わない）の順に、最小限ずらす。
     // 明度は [clo, chi]（背景から FAM_GAP 離した側の区間）、彩度は系統の範囲の中だけで動かす。noNeon は蛍光の手前の線も避ける
-    const separate = (r, fixedR, noNeon) => {
-      const fx = fixedR.map(q => oklabOf(hslToHex(...col[q])));
+    // tg は [役割, 必要な色差] の組（tester 差し戻し 2 で、動かした役割どうしにも使う）。
+    // strictOnly のときは明度の順を保つ候補だけを試す。届いたら（もともと届いていても）true を返す
+    const separate = (r, tg, noNeon, strictOnly) => {
+      const fx = tg.map(([q, d]) => [oklabOf(hslToHex(...col[q])), d]);
       const ok = (l, s) => { const hx = hslToHex(col[r][0], s, l), o = oklabOf(hx);
-        return (!noNeon || !neonish(hx)) && fx.every(f => Math.hypot(o[0] - f[0], o[1] - f[1], o[2] - f[2]) >= FAM_DE); };
-      if (ok(col[r][2], col[r][1])) return;
+        return (!noNeon || !neonish(hx)) && fx.every(([f, d]) => Math.hypot(o[0] - f[0], o[1] - f[1], o[2] - f[2]) >= d); };
+      if (ok(col[r][2], col[r][1])) return true;
       const others = ['main', 'sub', 'accent'].filter(o => o !== r && !ex[o]);
-      const keepsOrder = l => others.every(o => Math.sign(col[r][2] - col[o][2]) === Math.sign(l - col[o][2]) || Math.abs(col[r][2] - col[o][2]) < 1e-9);
+      // 明度の順を保つ: ほかの役割との大小（1e-9 未満の差は同点）を変えない。同点も同点のまま（tester 差し戻し 2）
+      const sg9 = x => (x > 1e-9 ? 1 : (x < -1e-9 ? -1 : 0));
+      const keepsOrder = l => others.every(o => sg9(col[r][2] - col[o][2]) === sg9(l - col[o][2]));
       const L0 = col[r][2], S0 = col[r][1];
       const tryL = (strict) => { for (let k = 1; k <= 200; k++) for (const sg of [-1, 1]) {
           const l = Math.round((L0 + sg * k * 0.005) * 1e6) / 1e6;
@@ -1605,19 +1609,63 @@ function fitFamily(c, bgc, fam, ex) {
           const l = Math.round((L0 + sl * a * 0.005) * 1e6) / 1e6, s = Math.round((S0 + ss * (d - a) * 0.01) * 100) / 100;
           if (l < clo - 1e-9 || l > chi + 1e-9 || s < R.s[0] - 1e-9 || s > R.s[1] + 1e-9 || (strict && !keepsOrder(l))) continue;
           if (ok(l, s)) return [l, s]; } return null; };
-      let v = tryL(true); if (v !== null) { col[r][2] = v; return; }
-      v = tryS(); if (v !== null) { col[r][1] = v; return; }
-      let ls = tryLS(true); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return; }
-      v = tryL(false); if (v !== null) { col[r][2] = v; return; }
-      ls = tryLS(false); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return; }
-      // どれでも届かないときは、そのまま（テストで件数を数える）
+      let v = tryL(true); if (v !== null) { col[r][2] = v; return true; }
+      v = tryS(); if (v !== null) { col[r][1] = v; return true; }
+      let ls = tryLS(true); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return true; }
+      if (strictOnly) return false;
+      v = tryL(false); if (v !== null) { col[r][2] = v; return true; }
+      ls = tryLS(false); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return true; }
+      return false;   // どれでも届かないときは、そのまま（テストで件数を数える）
     };
-    // 色相を残すアクセントが、動かさないメイン（色相を残す・金属）と見分けられないときは、アクセントの明度・彩度をずらす
-    // （メインが優先。色相は残す。蛍光の手前の線も避ける。KLK-146 tester 差し戻し 1 の続き）
-    if (!ex.accent && ex.keepHue.accent && (ex.main || ex.keepHue.main)) separate('accent', ['main'], true);
-    // 動かした役割（main・sub・accent）を、動かさない main・accent（ex または keepHue）と見分けられる色差 FAM_DE 以上にする
-    const fixedR = ['main', 'accent'].filter(r => ex[r] || ex.keepHue[r]);
-    if (fixedR.length) ['main', 'sub', 'accent'].filter(r => !ex[r] && !ex.keepHue[r]).forEach(r => separate(r, fixedR, false));
+    // メイン・サブ・アクセントのどの2色も見分けられるようにする（tester 差し戻し 1・2）。優先は メイン＞アクセント＞サブで、
+    // 下位の役割の明度・彩度をずらす（色相は変えない）。触らない役割（金属のメイン・固定のアクセント）は動かせないので、
+    // 優先に関係なく相手がずれる（例: 色相を残すメイン×固定のアクセント → メインがずれる）。
+    // 必要な色差: 相手か自分が動かさない役割（ex・keepHue）なら FAM_DE。どちらも系統で動かした役割なら、系統なしの2色の色差
+    // d0 が 0.02 以上のときだけ min(FAM_DE, d0)（もともと近い2色〔同系色・カマイユなど〕は離さない）
+    const fixedT = r => ex[r] || ex.keepHue[r];
+    const need = (r, t) => {
+      if (fixedT(r) || fixedT(t)) return FAM_DE;
+      const a = oklabOf(hslToHex(...c[r])), b2 = oklabOf(hslToHex(...c[t]));
+      const d0 = Math.hypot(a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]);
+      return d0 >= 0.02 ? Math.min(FAM_DE, d0) : 0;
+    };
+    const order = ['main', 'accent', 'sub'].filter(r => !ex[r]);
+    // 順を保ったままでは届かないときは、先に、相手（上位の役割のうち系統で動かした役割）を順を保ったままずらしてみる。
+    // それでも届かないときだけ、明度の順を問わない候補を使う（明度の順の変化を減らす。tester 差し戻し 2）
+    const tgOf = (r, list) => list.filter(t => t !== r).map(t => [t, need(r, t)]).filter(([, d]) => d > 0);
+    const exList = ['main', 'accent'].filter(t => ex[t]);
+    order.forEach((r, i) => {
+      const done = order.slice(0, i);
+      const tg = tgOf(r, done.concat(exList));
+      if (!tg.length || separate(r, tg, !!ex.keepHue[r], true)) return;
+      for (const [t] of tg) {
+        if (ex[t] || fixedT(t)) continue;
+        const save = col[t].slice();
+        if (separate(t, tgOf(t, done.concat(exList, [r])), false, true) && tg.every(([q, d]) => {
+          const a = oklabOf(hslToHex(...col[r])), b2 = oklabOf(hslToHex(...col[q]));
+          return Math.hypot(a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]) >= d; })) return;
+        col[t] = save;
+      }
+      // 2色の彩度を一緒に動かす（明度は変えないので順は残る）: 近い組み合わせから順に試す
+      const meets = (x, list) => list.every(([q, d]) => {
+        const a = oklabOf(hslToHex(...col[x])), b2 = oklabOf(hslToHex(...col[q]));
+        return Math.hypot(a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]) >= d; });
+      if (R.s) for (const [t] of tg) {
+        if (ex[t] || fixedT(t)) continue;
+        const sr = col[r][1], st = col[t][1], tgT = tgOf(t, done.concat(exList, [r]));
+        const steps = [];
+        for (let a = -40; a <= 40; a++) for (let z = -40; z <= 40; z++) if (a || z) steps.push([a, z]);
+        steps.sort((p, q) => (Math.abs(p[0]) + Math.abs(p[1])) - (Math.abs(q[0]) + Math.abs(q[1])) || p[0] - q[0] || p[1] - q[1]);
+        for (const [a, z] of steps) {
+          const s1 = Math.round((sr + a * 0.01) * 100) / 100, s2 = Math.round((st + z * 0.01) * 100) / 100;
+          if (s1 < R.s[0] - 1e-9 || s1 > R.s[1] + 1e-9 || s2 < R.s[0] - 1e-9 || s2 > R.s[1] + 1e-9) continue;
+          col[r][1] = s1; col[t][1] = s2;
+          if (meets(r, tg) && meets(t, tgT) && (!ex.keepHue[r] || !neonish(hslToHex(...col[r])))) return;
+        }
+        col[r][1] = sr; col[t][1] = st;
+      }
+      separate(r, tg, !!ex.keepHue[r], false);
+    });
   }
   return { c: { main: col.main, sub: col.sub, accent: col.accent }, bgc: col.bg };
 }

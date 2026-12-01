@@ -30,8 +30,8 @@
  *       (d) tester の再現例（メインの傾向 green・サンセット・暖寒 −100・鮮やかさ −50・明るさ −70）と、
  *           メインの傾向×アクセントの傾向・メインの傾向×スライダーの格子で、除外でない役割の蛍光 0（D2〜D6 も見る）
  *   D6  明度の順と背景との間: smoke_klk145 の C6・C13 と同じ判定（3色が背景と同じ HEX・同じ明度に潰れない）。
- *       明度の順の例外は動かさない役割がある案だけに許し、その案の 0.5% 以下（共通の入力・D7・D8・D13）。
- *       傾向・背景指定を組み合わせた D5d・D12e の入力では 3% 以下（orchestrator の判断）
+ *       明度の順の例外（色差による分離で順が変わる案）は、5系統の合計で全案の 3% 以下（orchestrator の判断。
+ *       tester 差し戻し 2 で分離を動かした役割どうしにも広げたため、どの入力の組も同じ上限。系統ごとの割合を表示）
  *   D7  総当たり: smoke_klk145 C7 の (a)〜(e) と同じ入力で D2〜D6・D11
  *   D8  技法と両方: 7技法 × 語44 × シード9 × オプション12 で D2〜D6。単色相の技法（rule.hue の上限が 8 以下）で、
  *       メインが除外でも色相を残す役割でもなく、系統なしで色相の条件が成り立つ案は系統ありでも成り立つ。
@@ -50,6 +50,9 @@
  *       (e) 見分けられる色差: 全案で、動かした役割と動かさない main・accent の HEX どうしの OKLab ΔE が 0.03 以上、
  *           系統で新たに ΔE<0.02 になる組が 0。傾向・固定・背景指定を組み合わせた入力と再現例2件も見る
  *           色相を残すアクセントと動かさないメイン（色相を残す・金属）の色差も 0.03 以上（差し戻し 1 の続き）
+ *           tester 差し戻し 2: メイン・サブ・アクセントのどの2色も対象（どちらも動かした役割の組は、系統なしで 0.03 以上なら
+ *           0.03 以上・0.02 以上なら同じ HEX にならない）。例外は背景カラー指定で背景が系統の明度の範囲の中にあり、
+ *           3色の側の区間の幅が 0.10 未満の案だけ（件数を表示）。再現例3件とランダムな背景 HEX 4,000 入力を回帰に入れる
  *   D13 回帰: (a) 語なし・初期シードで、3案それぞれの除外でない3色の色相が互いに違う
  *       (b) KLK-145 差し戻し 1 の型: 語44 × シード1〜20 で D6（3色が背景と同じ明度に潰れない）
  *
@@ -120,7 +123,8 @@ const FAMS14 = ['red', 'pink', 'orange', 'yellow', 'ygreen', 'green', 'teal', 'b
 const COLORS12 = FAMS14.slice(0, 12);   // COLORS の色（金属・モノトーン・カラフル以外）
 const EPS = 1e-9;
 const FAM_GAP = 0.04;   // palette の FAM_GAP と同じ値
-const DARK_BG = 0.40;   // palette の familyExempt の暗い背景の線と同じ値
+const DARK_BG = 0.40;
+const BG_ROOM = 0.10;   // 背景カラー指定の例外: 3色の側の明度の区間の幅（HSL）がこれ未満なら余地が無いとみなす（tester 差し戻し 2）   // palette の familyExempt の暗い背景の線と同じ値
 
 function gen9(word, opt, extra) {
   return SEEDS9.map(seed => gen.generate(Object.assign({ labels: lab(word), seed, raw: true }, opt, extra || {})));
@@ -233,7 +237,7 @@ const median = a => { if (!a.length) return NaN; const s = a.slice().sort((x, y)
 // 1案の D2〜D6・D11・D12(a) の検査。st は集計先
 function newStat() {
   return { n: 0, D2: [], D3: [], D4a: [], D4b: [], D4c: [], D4d: [], D5: [], D6: [], D11: [], D12a: [], D12e: [], D13: [],
-    nFixed: 0, ordFixed: 0, ordEx: [], minDE: Infinity, minGap: Infinity, minCR: Infinity, cr11: 0, collapse: 0, nShift: 0, nScale: 0, dE02: 0, minHue: [], exempt: { main: 0, accent: 0, bg: 0, bgDark: 0 }, kept: { main: 0, accent: 0 } };
+    nFixed: 0, ordFixed: 0, ordAll: 0, nBgEx: 0, bgEx: [], ordEx: [], minDE: Infinity, minGap: Infinity, minCR: Infinity, cr11: 0, collapse: 0, nShift: 0, nScale: 0, dE02: 0, minHue: [], exempt: { main: 0, accent: 0, bg: 0, bgDark: 0 }, kept: { main: 0, accent: 0 } };
 }
 function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
   const R0 = fam.range, hr = R0.h, ex = exemptOf(opt, q, fam), keep = keepOf(opt);
@@ -318,31 +322,42 @@ function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
     if (c < st.minCR) st.minCR = c;
     if (c < 1.1) st.cr11++;
   });
-  // 明度の順の例外は動かさない役割がある案だけ（色差による分離で明度の順が変わることがある。件数を数える）
-  if (fixedR.length && errs.some(e => e.startsWith('順'))) {
-    st.ordFixed++;
+  // 明度の順の例外（色差による分離で明度の順が変わることがある。件数を数え、report で上限と比べる。tester 差し戻し 2:
+  // 分離を動かした役割どうしにも広げたので、動かさない役割の無い案も数える）
+  if (errs.some(e => e.startsWith('順'))) {
+    st.ordAll++;
+    if (fixedR.length) st.ordFixed++;
     if (st.ordEx.length < 3) st.ordEx.push(`${tag}: ${errs.filter(e => e.startsWith('順')).join(',')}`);
     const rest = errs.filter(e => !e.startsWith('順'));
     errs.length = 0; errs.push(...rest);
   }
   if (errs.length) st.D6.push(`${tag}: ${errs.join(',')}`);
-  // D12(e): 動かした役割（main・sub・accent）と動かさない main・accent の色差
-  ['main', 'sub', 'accent'].filter(r => !ex[r] && !keep[r]).forEach(r => fixedR.forEach(f => {
-    const d1 = dE(p[r], p[f]), d0 = dE(q[r], q[f]);
-    if (d1 < st.minDE) st.minDE = d1;
-    if (d1 < 0.03 - EPS) st.D12e.push(`${tag}: ${r}/${f} ${p[r]}/${p[f]} ΔE ${d1.toFixed(4)}`);
-    else if (d0 >= 0.02 && d1 < 0.02) st.D12e.push(`${tag}: ${r}/${f} 新たに ΔE<0.02`);
-  }));
-  // D12(e) の続き: 色相を残すアクセントと、動かさないメイン（色相を残す・金属）も見分けられる（メインが優先。KLK-146 差し戻し 1 の続き）
-  if (!ex.accent && keep.accent && (ex.main || keep.main)) {
-    const d1 = dE(p.main, p.accent);
-    if (d1 < st.minDE) st.minDE = d1;
-    if (d1 < 0.03 - EPS) st.D12e.push(`${tag}: accent/main（どちらも動かさない）${p.accent}/${p.main} ΔE ${d1.toFixed(4)}`);
+  // D12(e): メイン・サブ・アクセントのどの2色も見分けられる（tester 差し戻し 1・2）。
+  //   どちらかが動かさない役割（ex・keepHue。両方とも ex の組は除く）なら ΔE ≥ 0.03、
+  //   どちらも系統で動かした役割なら、系統なしで ΔE ≥ 0.03 の組は系統ありでも 0.03 以上、0.02 以上の組は同じ HEX にならない。
+  //   例外は「背景カラー指定で、背景が系統の明度の範囲の中にあり、3色の側の区間の幅が BG_ROOM 未満」の案だけ（件数を表示）
+  const bgNoRoom = !!opt.bgHex && inBand && (below ? bL - FAM_GAP - lo : hi - bL - FAM_GAP) < BG_ROOM;
+  const fx = r => ex[r] || keep[r];
+  const bad12 = [];
+  [['main', 'sub'], ['main', 'accent'], ['sub', 'accent']].forEach(([a, z]) => {
+    if (ex[a] && ex[z]) return;
+    const d1 = dE(p[a], p[z]), d0 = dE(q[a], q[z]);
+    if (fx(a) || fx(z)) {
+      if (d1 < st.minDE) st.minDE = d1;
+      if (d1 < 0.03 - EPS) bad12.push(`${a}/${z} ${p[a]}/${p[z]} ΔE ${d1.toFixed(4)}`);
+    } else if ((d0 >= 0.03 && d1 < 0.03 - EPS) || (d0 >= 0.02 && p[a] === p[z])) {
+      bad12.push(`${a}/${z} ${p[a]}/${p[z]} ΔE ${d1.toFixed(4)}（系統なし ${d0.toFixed(4)}）`);
+    }
+  });
+  if (bad12.length) {
+    if (bgNoRoom) { st.nBgEx++; if (st.bgEx.length < 2) st.bgEx.push(`${tag}: ${bad12.join(',')}`); }
+    else st.D12e.push(`${tag}: ${bad12.join(',')}`);
   }
   // D12(a): 除外でない役割どうしが同じ HEX になるのは、系統なしでもほぼ同じ色（ΔE<0.02）のときだけ
   const free = ROLES.filter(r => !ex[r]);
   for (let a = 0; a < free.length; a++) for (let z = a + 1; z < free.length; z++) {
     const ra = free[a], rz = free[z];
+    if (bgNoRoom && ra !== 'bg' && rz !== 'bg') continue;   // 背景カラー指定で余地が無い例外は D12(e) で数える
     if (p[ra] === p[rz] && dE(q[ra], q[rz]) >= 0.02) st.D12a.push(`${tag}: ${ra}/${rz} ${p[ra]}（系統なし ${q[ra]}/${q[rz]}）`);
   }
   // D12(c) の記録
@@ -367,10 +382,10 @@ function inspectInput(opt, tag, stats, extra) {
 }
 const mkStats = () => { const o = {}; FAMILIES.forEach(f => { o[f.key] = newStat(); }); return o; };
 const L5 = '\n       ';
-// ordLimit: D6 の明度の順の変化の上限（動かさない役割のある案に対する割合）。共通の入力・D7・D8・D13 は 0.5%、
-// 傾向・背景指定を組み合わせた入力は 3%（orchestrator の判断。設計書の改訂履歴 KLK-146）
+// ordLimit: D6 の明度の順の変化の上限（全案に対する割合・5系統の合計）。tester 差し戻し 2 の orchestrator の判断で、
+// 色差による分離を動かした役割どうしにも広げたため、どの入力の組も 3%（系統ごとの割合は表示し、設計書に記録する）
 function report(prefix, stats, ordLimit) {
-  ordLimit = ordLimit || 0.005;
+  ordLimit = ordLimit || 0.03;
   const all = FAMILIES.map(f => stats[f.key]);
   const total = all.reduce((s, st) => s + st.n, 0);
   const cnt = FAMILIES.map(f => `${f.key} ${stats[f.key].n}`).join('・');
@@ -385,13 +400,16 @@ function report(prefix, stats, ordLimit) {
   check(`${prefix}D4b 色相の順の保存（${total}案）`, ok('D4b'), pick('D4b').slice(0, 5).join(L5));
   check(`${prefix}D4c 幅に収まり動かさない役割の無い組は色相の差が残る（平行移動 ${nS}案・比例で縮める ${nC}案）`, ok('D4c'), pick('D4c').slice(0, 5).join(L5));
   const nFx = all.reduce((s, st) => s + st.nFixed, 0), ordF = all.reduce((s, st) => s + st.ordFixed, 0);
+  const ordA = all.reduce((s, st) => s + st.ordAll, 0), nBg = all.reduce((s, st) => s + st.nBgEx, 0);
+  const perFam = FAMILIES.map(f => { const st = stats[f.key]; return `${f.key} ${st.n ? (100 * st.ordAll / st.n).toFixed(2) : 0}%`; }).join('・');
   const minGap = Math.min(...all.map(st => st.minGap)), minDE = Math.min(...all.map(st => st.minDE));
   check(`${prefix}D4d 動かした役割は動かさない役割の色相から g 以上離れる（動かさない役割のある案 ${nFx}・色相の差の最小 ${isFinite(minGap) ? minGap.toFixed(3) + '°' : '—'}）`,
     total > 0 && pick('D4d').length === 0, pick('D4d').slice(0, 5).join(L5));
-  check(`${prefix}D6b 明度の順の変化は動かさない役割のある案の ${ordLimit * 100}% 以下（${ordF}/${nFx}＝${nFx ? (100 * ordF / nFx).toFixed(2) : 0}%）`,
-    ordF <= nFx * ordLimit, pick('ordEx').slice(0, 3).join(L5));
-  check(`${prefix}D12e 動かした役割・色相を残すアクセントと、動かさない役割の色差 ΔE ≥ 0.03（届かない組 ${pick('D12e').length}・最小 ${isFinite(minDE) ? minDE.toFixed(4) : '—'}）`,
+  check(`${prefix}D6b 明度の順の変化は全案の ${ordLimit * 100}% 以下（5系統の合計 ${ordA}/${total}＝${total ? (100 * ordA / total).toFixed(2) : 0}%・系統ごと ${perFam}・うち動かさない役割のある案 ${ordF}/${nFx}）`,
+    ordA <= total * ordLimit, pick('ordEx').slice(0, 3).join(L5));
+  check(`${prefix}D12e 3色のどの2色も見分けられる（ΔE 0.03。違反 ${pick('D12e').length}・動かさない役割との最小 ${isFinite(minDE) ? minDE.toFixed(4) : '—'}・背景カラー指定で余地が無い例外 ${nBg}案）`,
     total > 0 && pick('D12e').length === 0, pick('D12e').slice(0, 5).join(L5));
+  if (nBg) console.log(`[INFO] ${prefix}D12e 背景カラー指定で余地が無い例外（${nBg}案）の例` + L5 + pick('bgEx').slice(0, 3).join(L5));
   check(`${prefix}D5a 蛍光なし（物差し・OKLCH C>=0.20 かつ L>=0.65。${total}案）`, ok('D5'), pick('D5').slice(0, 5).join(L5));
   const minCR = Math.min(...all.map(st => st.minCR));
   check(`${prefix}D6 明度の順と背景との間・3色が背景と潰れない（${total}案。区間が潰れて端に集まった案 ${col}。コントラスト比の最小 ${minCR.toFixed(3)}・1.1 未満の役割 ${all.reduce((s, st) => s + st.cr11, 0)} は記録だけ）`,
@@ -713,6 +731,24 @@ run(() => {
     return `シード ${seed} 案${i + 1} ${p.main}/${p.accent} ΔE ${d.toFixed(4)}`;
   });
   check(`D4d・D12e 再現例 F2（アクセントの傾向ゴールド＋背景 #451b85＋サンド）でメインとアクセントが見分けられる（${f2.join('・')}）`, bad2.length === 0, bad2.join(' '));
+  // 再現例（tester 差し戻し 2）: G1 背景 #e99ae3・アクセントの傾向 gold・アース・やわらか・シード 746051 の1案目のメインとアクセント／
+  // G2 背景 #acf56e・アクセントの傾向 orange・サンド・親しみ・シード 34947 の1案目のメインとサブ／
+  // ミント・水色のメイン＋固定のアクセント #61b1b7＋アース（語なし・初期シード）の3案のメインとアクセント
+  const bad3 = [], got3 = [];
+  const g1 = gen.generate({ labels: ['やわらか'], seed: 746051, accentfam: 'gold', bgHex: '#e99ae3', family: 'earth', raw: true })[0];
+  got3.push(`G1 ${g1.main}/${g1.accent} ΔE ${dE(g1.main, g1.accent).toFixed(4)}`);
+  if (dE(g1.main, g1.accent) < 0.03 - EPS) bad3.push(got3[0]);
+  const g2 = gen.generate({ labels: ['親しみ'], seed: 34947, accentfam: 'orange', bgHex: '#acf56e', family: 'sand', raw: true })[0];
+  // G2 は背景（明度 0.70）がサンドの明度の範囲の中にあり、3色の側の区間がほぼ 0 の「背景カラー指定で余地が無い」例外に当たる。
+  // 同じ HEX にならず、ΔE 0.02 以上（もともと 0.02 以上離れていた組が潰れない）ことを見る
+  got3.push(`G2 ${g2.main}/${g2.sub} ΔE ${dE(g2.main, g2.sub).toFixed(4)}（背景指定で余地が無い例外）`);
+  if (g2.main === g2.sub || dE(g2.main, g2.sub) < 0.02) bad3.push(got3[1]);
+  gen.generate({ labels: [], colorfam: 'teal', accentHex: '#61b1b7', family: 'earth', raw: true }).forEach((p, i) => {
+    const d = dE(p.main, p.accent);
+    got3.push(`ミント案${i + 1} ${p.main}/${p.accent} ΔE ${d.toFixed(4)}`);
+    if (d < 0.03 - EPS) bad3.push(got3[got3.length - 1]);
+  });
+  check(`D12e 再現例（tester 差し戻し 2）: ${got3.join('・')}`, bad3.length === 0, bad3.join(' '));
   // 組み合わせの入力（D2〜D6・D4d・D12e を見る）
   const sets = {
     'メインの傾向×アクセントの傾向×語44': () => {
@@ -743,6 +779,23 @@ run(() => {
       for (const [colorfam, mv] of M6) for (const a of FAMS14) for (let seed = 1; seed <= 3; seed++) out.push({ labels: [], seed, colorfam, mv, accentfam: a });
       return out;
     },
+  };
+  // ランダムな背景カラー指定（tester 差し戻し 2）: 乱数の種を固定した 4,000 入力。背景 HEX・語・シードを乱数で選び、
+  // アクセントの傾向／メインの傾向／固定のアクセント／メインとアクセントの傾向 を順に組み合わせる
+  sets['ランダムな背景カラー指定 4,000 入力'] = () => {
+    let r0 = 20261202;
+    const rnd = () => { r0 = (r0 * 1103515245 + 12345) % 2147483648; return r0 / 2147483648; };
+    const KW = WORDS.slice(1), hx6 = () => '#' + Math.floor(rnd() * 16777216).toString(16).padStart(6, '0');
+    const out = [];
+    for (let k = 0; k < 4000; k++) {
+      const o = { labels: rnd() < 0.3 ? [] : [KW[Math.floor(rnd() * KW.length)]], seed: 1 + Math.floor(rnd() * 100000), bgHex: hx6() };
+      const m = k % 4;
+      if (m === 0 || m === 3) o.accentfam = FAMS14[Math.floor(rnd() * 14)];
+      if (m === 1 || m === 3) o.colorfam = COLORS12[Math.floor(rnd() * 12)];
+      if (m === 2) o.accentHex = hx6();
+      out.push(o);
+    }
+    return out;
   };
   // 傾向・背景指定を組み合わせた入力では、D6 の明度の順の変化の上限を 3% とする（orchestrator の判断。実測 2.0〜2.8%）
   for (const name of Object.keys(sets)) {
