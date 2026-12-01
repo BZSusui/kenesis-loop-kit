@@ -261,6 +261,13 @@
   #outputTools[hidden] { display: none; }
   #outputTools > span { font-size: 12px; color: var(--muted); }
   #outputTools .chip span { padding: 5px 12px; font-size: 12px; }
+  /* KLK-148: 技法の注記の写し（配色案の上。「配色の傾向」欄を開かなくても見える）。
+     文字 #1f2933 / 背景 #eef3fe = 13.27:1、左の線 #3b6ef6 / 背景 #eef3fe = 3.98:1 */
+  .out-note {
+    margin: 0 0 12px; padding: 8px 12px; font-size: 13px; color: var(--ink);
+    background: #eef3fe; border-left: 4px solid var(--accent); border-radius: 8px;
+  }
+  .out-note[hidden] { display: none; }
 
   .patterns { display: grid; gap: 16px; }
   .pattern {
@@ -553,6 +560,8 @@
       <label class="chip"><input type="radio" name="copyfmt" value="cssvars" checked><span>CSS変数</span></label>
       <label class="chip"><input type="radio" name="copyfmt" value="hexlist"><span>HEX一覧</span></label>
     </div>
+    <!-- KLK-148: 技法の注記の写し（#output の外＝paintOutput の再描画で消えない。中身と表示は render が決める） -->
+    <p id="techNoteOut" class="out-note" hidden></p>
     <div id="output" class="patterns">
       <div class="empty">言葉を選ぶか、スライダーを動かして「配色を生成」を押してください。</div>
     </div>
@@ -718,7 +727,7 @@ const METALLICS = {
           { name: 'ウォームグレー',   accent: [ 40, .08, .22], sub: [ 45, .10, .88] },
           { name: 'ディープグリーン', accent: [155, .25, .24], sub: [ 40, .10, .90] },
         ] },
-      { key: 'gunmetal', name: 'ガンメタ', h: 220, s: .06, l: .30,
+      { key: 'gunmetal', name: 'ガンメタル', h: 220, s: .06, l: .30,
         band: { hTol: 18, s: [.02, .12], l: [.22, .40], lDark: [.55, .72] },
         partners: [
           { name: 'ブラック',       accent: [220, .06, .10], sub: [220, .05, .78] },
@@ -1758,12 +1767,17 @@ function render() {
     document.getElementById('output').innerHTML =
       '<div class="empty">言葉を選ぶか、スライダーを動かして「配色を生成」を押してください。</div>';
     document.getElementById('outputTools').hidden = true;   // 空表示のときはコピー形式トグルを隠す
+    document.getElementById('techNoteOut').hidden = true;   // KLK-148: 空表示のときは注記の写しも隠す
     syncURL(false);
     return;
   }
   currentPatterns = makePatterns(b, seed);
   pristinePatterns = JSON.parse(JSON.stringify(currentPatterns));
   document.getElementById('outputTools').hidden = false;    // 出力があるときトグルを見せる
+  // KLK-148: 「配色の傾向」欄の注記（updateSummaries が書く）を配色案の上にも写す。注記が無ければ隠す
+  const techNoteOut = document.getElementById('techNoteOut');
+  techNoteOut.textContent = document.getElementById('techNote').textContent;
+  techNoteOut.hidden = !techNoteOut.textContent;
   paintOutput();
   syncURL(true);
 }
@@ -1787,9 +1801,9 @@ function paintOutput() {
     // KLK-144: 技法の見本の帯（表示だけ。出力・コピー・受け渡しの HEX は4色の単色のまま）
     const stripStyle = 'height:14px;border-radius:6px;margin:6px 0 2px;border:1px solid rgba(0,0,0,.12)';
     const techStrip = p.swatch === 'gradient'
-      ? `<div class="tech-strip" style="${stripStyle};background:linear-gradient(90deg, ${bgc}, ${sub}, ${main}, ${accent})" title="オンブレの見本（背景→サブ→メイン→アクセント）。表示だけで、出力は4色の単色です"></div>`
+      ? `<div class="tech-strip" aria-hidden="true" style="${stripStyle};background:linear-gradient(90deg, ${bgc}, ${sub}, ${main}, ${accent})" title="オンブレの見本（背景→サブ→メイン→アクセント）。表示だけで、出力は4色の単色です"></div>`
       : p.swatch === 'split'
-      ? `<div class="tech-strip" style="${stripStyle};background:linear-gradient(90deg, ${bgc} 50%, ${main} 50%)" title="バイカラーの見本（背景とメインの2色）"></div>`
+      ? `<div class="tech-strip" aria-hidden="true" style="${stripStyle};background:linear-gradient(90deg, ${bgc} 50%, ${main} 50%)" title="バイカラーの見本（背景とメインの2色）"></div>`
       : '';
     // 70:25:5 の面積比バー（実務の目安: ベース70% / メイン25% / アクセント5%）
     const ratioBar = `

@@ -199,7 +199,6 @@ function defFails(t, p, opt, keepAccent) {
     if (!opt.bgHex && g[2] >= 0.40 && !(Math.abs(g[2] - 0.97) <= EPS && g[1] <= 0.12 + EPS)) f.push('white');
   } else if (t.key === 'bicolor') {
     if (cr(p.main, p.bg) < b.contrast.main) f.push('cr:main');
-    const down = g[2] > m[2];   // メインは背景より暗い
     roles.forEach(role => {
       if (hueDiff(h[role][0], m[0]) > r.hue[role][1] + EPS && h[role][1] > EPS) f.push('hue:' + role);
       if (!lightIn(role)) f.push('light:' + role);

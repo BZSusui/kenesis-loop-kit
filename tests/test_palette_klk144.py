@@ -1,5 +1,5 @@
 # KLK-144 配色の技法トリコロール・バイカラー・オンブレを選べるようにする のテストを unittest スイートへ束ねるラッパー
-# - 動的検査: tests/site/smoke_klk144.node.js（C1-C13・Node.jsが無い環境ではskip）
+# - 動的検査: tests/site/smoke_klk144.node.js（C1-C15・Node.jsが無い環境ではskip）
 # - 静的検査: palette/index.html の TECHNIQUES の7行・丸めの関数の置き場所・fitTechnique の分岐と引数・
 #   makePatterns の背景・見本の帯・注記・配布物の禁止語
 # 設計: docs/designs/KLK-144.md §4.9.6
@@ -18,7 +18,7 @@ FORBIDDEN = ("DA" + "DS", "デジタル" + "庁", "design" + "-system")
 
 @unittest.skipUnless(shutil.which("node"), "node が見つからないため動的検査をskip")
 class TestKLK144DynamicSmoke(unittest.TestCase):
-    """smoke_klk144.node.js（C1 v1.5 と一致〜C13 表の形）が全PASSすること。"""
+    """smoke_klk144.node.js（C1 v1.5 と一致〜C15 メインを蛍光にしない）が全PASSすること。"""
 
     def test_dynamic_smoke_pass(self):
         proc = subprocess.run(
