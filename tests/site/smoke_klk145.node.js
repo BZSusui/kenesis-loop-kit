@@ -26,6 +26,9 @@
  *   C10 表の形
  *   C11 案名・注記: 案名が系統なしと同じ。案の注記が「系統なしの注記＋（色の系統: {name}）」
  *   C12 3案が別の配色: C2 の入力で、3案の4色（HEX）の組がすべて互いに違う
+ *   C13 背景と潰れない（tester 差し戻し 1）: 全入力で、除外でない3色が背景と同じ HEX にならず、背景が範囲の中で
+ *       設計書 §4.4 の例外（背景が3色の側の範囲の端から FAM_GAP 以内）でなければ HSL の明度の差が FAM_GAP 以上。
+ *       tester の再現例2件と 語44×シード1〜20 × 全系統 を回帰として見る。コントラスト比の最小・1.1 未満の数は記録だけ
  *
  * 実行: node tests/site/smoke_klk145.node.js                 （検査）
  *       node tests/site/smoke_klk145.node.js --write-golden  （palette が v1.6 の指紋のときだけ、ゴールデンを新規に書く）
@@ -162,11 +165,19 @@ function exemptOf(opt, base, fam) {
     bg: !!opt.bgHex || (bL < DARK_BG && bL < fam.range.l[0]),
   };
 }
+function wcagLum(hex) {
+  return R.hexToRgb(hex).map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)))
+    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+}
+function crOf(a, b) {
+  const x = wcagLum(a), y = wcagLum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
 const sgn = x => (x > EPS ? 1 : (x < -EPS ? -1 : 0));   // 1e-9 未満の差は同点（浮動小数の誤差）
 
 // 1案の C2〜C6・C11 の検査。st は集計先
 function newStat() {
-  return { n: 0, C2: [], C3: [], C4: [], C5: [], C6: [], C11: [], collapse: 0, exempt: { main: 0, accent: 0, bg: 0, bgDark: 0 } };
+  return { n: 0, C2: [], C3: [], C4: [], C5: [], C6: [], C11: [], C13: [], minCR: Infinity, cr11: 0, collapse: 0, exempt: { main: 0, accent: 0, bg: 0, bgDark: 0 } };
 }
 function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
   const R0 = fam.range, ex = exemptOf(opt, q, fam);
@@ -194,11 +205,12 @@ function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
   }
   const [lo, hi] = R0.l, bL = p.hsl.bg[2];
   if (bL >= lo && bL <= hi && roles3.length) {
-    const below = bL >= q.hsl.main[2];
+    // 側は寄せる前の背景（系統なしの背景）と元のメインで決まる（tester 差し戻し 1）
+    const below = q.hsl.bg[2] >= q.hsl.main[2];
     const clo = below ? lo : Math.min(hi, bL + FAM_GAP), chi = below ? Math.max(lo, bL - FAM_GAP) : hi;
     const collapsed = below ? bL - FAM_GAP < lo : bL + FAM_GAP > hi;
     if (collapsed) {
-      // 設計書 §4.4: 3色の側の区間が潰れるときは範囲の端に集まる（同点は許す）
+      // 設計書 §4.4 の例外だけ: 背景が3色の側の範囲の端から FAM_GAP 以内で区間が潰れるときは、範囲の端に集まる（同点は許す）
       st.collapse++;
       const edge = below ? lo : hi;
       const errs2 = errs.filter(e => !e.startsWith('順'));
@@ -213,6 +225,18 @@ function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
     }
   }
   if (errs.length) st.C6.push(`${tag}: ${errs.join(',')}`);
+  // C13（tester 差し戻し 1）: 除外でない3色が背景と同じ HEX にならない。背景が範囲の中で例外（区間が潰れる）でなければ、
+  // HSL の明度の差が FAM_GAP 以上。コントラスト比の最小は記録だけ（色相が違うと明度の差があっても比が 1 に近づくため）
+  const coll13 = bL >= lo && bL <= hi && roles3.length &&
+    (q.hsl.bg[2] >= q.hsl.main[2] ? bL - FAM_GAP < lo : bL + FAM_GAP > hi);
+  roles3.forEach(r => {
+    if (p[r] === p.bg) st.C13.push(`${tag}: ${r} ${p[r]} = 背景`);
+    else if (!coll13 && bL >= lo && bL <= hi && Math.abs(p.hsl[r][2] - bL) < FAM_GAP - EPS)
+      st.C13.push(`${tag}: ${r} ${p[r]}/bg ${p.bg} 明度差 ${Math.abs(p.hsl[r][2] - bL).toFixed(4)}`);
+    const c = crOf(p[r], p.bg);
+    if (c < st.minCR) st.minCR = c;
+    if (c < 1.1) st.cr11++;
+  });
   // C11
   if (noteCheck) {
     if (p.scheme !== q.scheme) st.C11.push(`${tag}: 案名 ${q.scheme}→${p.scheme}`);
@@ -241,6 +265,9 @@ function report(prefix, stats, opts) {
   check(`${prefix}C4 色相を変えない（${total}案）`, total > 0 && pick('C4').length === 0, pick('C4').slice(0, 5).join('\n       '));
   check(`${prefix}C5a 蛍光なし（物差し・OKLCH C>=0.20 かつ L>=0.65。${total}案）`, total > 0 && pick('C5').length === 0, pick('C5').slice(0, 5).join('\n       '));
   check(`${prefix}C6 明度の順と背景との間（${total}案。区間が潰れて端に集まった案 ${col}）`, total > 0 && pick('C6').length === 0, pick('C6').slice(0, 5).join('\n       '));
+  const minCR = Math.min(...all.map(st => st.minCR));
+  check(`${prefix}C13 3色が背景と同じ色・同じ明るさに潰れない（${total}案。コントラスト比の最小 ${minCR.toFixed(3)}・1.1 未満の役割 ${all.reduce((s, st) => s + st.cr11, 0)} は記録だけ）`,
+    total > 0 && pick('C13').length === 0, pick('C13').slice(0, 5).join('\n       '));
   if (opts && opts.c11) check(`${prefix}C11 案名・注記（${total}案）`, total > 0 && pick('C11').length === 0, pick('C11').slice(0, 5).join('\n       '));
 }
 
@@ -432,6 +459,30 @@ run(() => {
   console.log('[INFO] C8 技法の明暗・彩度の条件（rule.light・rule.sat）が残る割合（合否に使わない）\n       ' + lines.join('\n       '));
 });
 
+// ---- C13 回帰（tester 差し戻し 1）: 再現例と 語×シード1〜20 ------------------------
+run(() => {
+  const bad = [];
+  const pick = (opt, fk, i) => gen.generate(Object.assign({ raw: true, family: fk }, opt))[i];
+  // 再現例1: 語「かわいい」シード1・ニュアンスの2案目（修正前はメインと背景がほぼ同じ色）
+  const r1 = pick({ labels: ['かわいい'], seed: 1 }, 'nuance', 1);
+  ['main', 'sub', 'accent'].forEach(r => {
+    if (r1[r] === r1.bg || Math.abs(r1.hsl[r][2] - r1.hsl.bg[2]) < FAM_GAP - EPS)
+      bad.push(`かわいい/s1/nuance/2: ${r} ${r1[r]}/bg ${r1.bg}`);
+  });
+  // 見出し（メイン）は修正前のコントラスト比 1.008 から 1.1 以上に戻る（サブ等は明度差 0.04 の設計上 1.1 未満もあり得る）
+  if (crOf(r1.main, r1.bg) < 1.1) bad.push(`かわいい/s1/nuance/2: 見出し×背景 ${crOf(r1.main, r1.bg).toFixed(3)}`);
+  // 再現例2: 語「やわらか」シード1・シャーベット（修正前は3色とも背景と同じ明度 0.84）
+  gen.generate({ labels: ['やわらか'], seed: 1, raw: true, family: 'sherbet' }).forEach((p, i) => {
+    ['main', 'sub', 'accent'].forEach(r => {
+      if (Math.abs(p.hsl[r][2] - p.hsl.bg[2]) < FAM_GAP - EPS) bad.push(`やわらか/s1/sherbet/${i + 1}: ${r} ${p[r]}/bg ${p.bg}`);
+    });
+  });
+  check(`C13 回帰: tester の再現例2件（かわいい・ニュアンス／やわらか・シャーベット）`, bad.length === 0, bad.slice(0, 5).join(' '));
+  const stats = mkStats();
+  for (const w of WORDS) for (let seed = 1; seed <= 20; seed++) inspectInput({ labels: lab(w), seed }, `${w}/s${seed}`, stats);
+  report('C13 回帰 語×シード1〜20: ', stats);
+});
+
 // ---- C9 アクセントの傾向 -----------------------------------------------------
 run(() => {
   const bad = [];
@@ -450,7 +501,7 @@ run(() => {
 });
 
 console.log('='.repeat(72));
-console.log('KLK-145 色の系統（パステル・シャーベット・ニュアンス・ニュートラル）動的検査（C1-C12）');
+console.log('KLK-145 色の系統（パステル・シャーベット・ニュアンス・ニュートラル）動的検査（C1-C13）');
 console.log('='.repeat(72));
 for (const r of results) console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.name}${r.ok || !r.detail ? '' : '\n       ' + r.detail}`);
 const fails = results.filter(r => !r.ok).length;

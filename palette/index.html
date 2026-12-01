@@ -1494,10 +1494,12 @@ function fitFamily(c, bgc, fam, ex) {
     col.bg[2] = clamp(col.bg[2], lo, hi);
     if (R.s) col.bg[1] = clamp(col.bg[1], R.s[0], R.s[1]);
   }
-  // メイン・サブ・アクセント: 背景が明度の範囲の中にあれば、背景から FAM_GAP 以上離れた側（元のメインがいる側）に置く
+  // メイン・サブ・アクセント: 背景が明度の範囲の中にあれば、背景から FAM_GAP 以上離れた側（元のメインがいる側）に置く。
+  // 側は寄せる前の背景（bgc）とメインで決める（寄せた後の背景で比べると、白い背景が範囲の上限へ下がったときに側が反転し、
+  // 余地の無い側に3色が集まって背景と同じ明度になる。tester 差し戻し 1）
   let clo = lo, chi = hi;
   const bL = col.bg[2];
-  if (bL >= lo && bL <= hi) { if (bL >= c.main[2]) chi = Math.max(lo, bL - FAM_GAP); else clo = Math.min(hi, bL + FAM_GAP); }
+  if (bL >= lo && bL <= hi) { if (bgc[2] >= c.main[2]) chi = Math.max(lo, bL - FAM_GAP); else clo = Math.min(hi, bL + FAM_GAP); }
   const roles = ['main', 'sub', 'accent'].filter(r => !ex[r]);
   if (roles.length) {
     const Ls = fitSpan(roles.map(r => col[r][2]), clo, chi);
