@@ -129,6 +129,37 @@ class TestKLK148Browser(unittest.TestCase):
         self.assertFalse(shown, "技法なしで出力欄の注記が出ている")
         self.assertEqual(text, "")
 
+    def test_summary_not_ellipsized(self):
+        """見出しの要約が省略（…）されず全文見える（「シルバー（ガンメタ…」が旧表記に見えたため）。"""
+        src = PALETTE.read_text(encoding="utf-8")
+        probe = ("<script>setTimeout(() => { document.body.dataset.klk148 = JSON.stringify("
+                 "['sumColor', 'sumAccentFam', 'sumMood', 'sumBg'].map(id => { const e = document.getElementById(id); "
+                 "return [id, e.textContent, e.scrollWidth, e.clientWidth, getComputedStyle(e).textOverflow]; })); }, 300);</script>")
+        self.assertIn("</body>", src)
+        tmp = Path(self.profile) / "palette-probe"
+        tmp.mkdir(exist_ok=True)
+        page = tmp / "index.html"
+        page.write_text(src.replace("</body>", probe + "</body>", 1), encoding="utf-8")
+        q = "c=silver&mv=gunmetal&tq=bicolor&bg=808080&ac=blue&sh=1&accent=e8590c"
+        for width in (1400, 900):
+            p = subprocess.run(
+                [chrome_path(), "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+                 "--user-data-dir=" + self.profile, "--window-size=%d,1000" % width, "--virtual-time-budget=3000",
+                 "--dump-dom", page.as_uri() + "?" + q],
+                capture_output=True, text=True, timeout=120,
+            )
+            m = re.search(r'data-klk148="([^"]*)"', p.stdout)
+            self.assertIsNotNone(m, "計測用の属性が DOM に無い")
+            import html as _html
+            import json as _json
+            rows = _json.loads(_html.unescape(m.group(1)))
+            got = {r[0]: r for r in rows}
+            self.assertEqual(got["sumColor"][1], "シルバー（ガンメタル）")
+            for rid, text, sw, cw, to in rows:
+                self.assertTrue(text, "%s が空（入力が効いていない）" % rid)
+                self.assertNotEqual(to, "ellipsis", "%s が省略表示の設定のまま" % rid)
+                self.assertLessEqual(sw, cw, "%s が幅 %d で切れている: %s（%d > %d）" % (rid, width, text, sw, cw))
+
     def test_note_hidden_when_output_empty(self):
         _, shown, _ = self.dump("")
         self.assertFalse(shown, "空表示で出力欄の注記が出ている")

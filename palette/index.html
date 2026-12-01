@@ -73,9 +73,10 @@
     font-size: 13px; letter-spacing: .04em;
     color: var(--muted); text-transform: uppercase;
   }
+  /* KLK-148: 長い要約は省略（…）せず、右寄せのまま折り返す（省略で金属の色味の名前が旧表記に見えたため） */
   .sec .sum-state {
     font-size: 11px; font-weight: 600; color: var(--accent);
-    max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    max-width: 50%; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; text-align: right; line-height: 1.4;
   }
   .sec .sec-body { padding: 2px 2px 16px; }
   .sec-tools { display: flex; justify-content: flex-end; margin-bottom: 4px; }
