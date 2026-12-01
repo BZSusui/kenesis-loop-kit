@@ -2,7 +2,8 @@
 /*
  * KLK-145 色の系統（パステル・シャーベット・ニュアンス・ニュートラル）— 動的検査（Node 標準のみ・判定データは使わない）
  *
- *   対象は gen.families() の全行（後から行を足せば検査対象になる）。定義の判定は行の range から読む。
+ *   対象は gen.families() のうち range.h が null の行（後から行を足せば検査対象になる。KLK-146 の色相を持つ行は
+ *   smoke_klk146 が見る）。C10 だけは全行を見る。定義の判定は行の range から読む。
  *   定義は生の HSL（アダプタの raw・許容差 1e-9）で検査し、HEX で見るのは蛍光だけ。
  *   共通の入力（OPTS23）: 語44（辞書43語＋語なし）× シード（初期・1〜8）×
  *     smoke_klk139 の OPTIONS18 ＋ mono・acRed・silver・goldPink・silverWarm（23種）
@@ -23,7 +24,7 @@
  *       明暗・彩度の条件が残る割合は表示だけ
  *   C9  傾向・固定: 傾向14色 × 4系統 × 語44 × シード9 で、アクセントの色相が系統なしと一致し S・L が範囲の中。
  *       fixed で全案のアクセントが #e8590c
- *   C10 表の形
+ *   C10 表の形（全行。KLK-146 で9行: range.h は null か [lo, hi]。h を持つ行の dot は自分の範囲の中）
  *   C11 案名・注記: 案名が系統なしと同じ。案の注記が「系統なしの注記＋（色の系統: {name}）」
  *   C12 3案が別の配色: C2 の入力で、3案の4色（HEX）の組がすべて互いに違う
  *   C13 背景と潰れない（tester 差し戻し 1）: 全入力で、除外でない3色が背景と同じ HEX にならず、背景が範囲の中で
@@ -131,11 +132,13 @@ if (process.argv.includes('--write-golden')) {
   });
 }
 
-const FAMILIES = gen.families();
-if (!FAMILIES) {
+const ALL_FAMILIES = gen.families();
+if (!ALL_FAMILIES) {
   console.error('[HARNESS ERROR] palette に FAMILIES が無い（v1.6 のままか、切り出し範囲の外にある）');
   process.exit(2);
 }
+// C2〜C9・C11〜C13・C5b の対象は range.h が null の行（色相を持つ行は smoke_klk146。KLK-146 L4）
+const FAMILIES = ALL_FAMILIES.filter(f => f.range && f.range.h === null);
 const TECHS = gen.techniques();
 
 // ---- 判定の道具 --------------------------------------------------------------
@@ -277,21 +280,31 @@ run(() => {
   const num = v => typeof v === 'number' && isFinite(v);
   const unit = v => num(v) && v >= 0 && v <= 1;
   const rng = v => Array.isArray(v) && v.length === 2 && unit(v[0]) && unit(v[1]) && v[0] <= v[1];
-  FAMILIES.forEach(f => {
+  const wrapH = h => ((h % 360) + 360) % 360;
+  ALL_FAMILIES.forEach(f => {
     const tag = f.key, r = f.range;
     ['key', 'name', 'note'].forEach(k => { if (typeof f[k] !== 'string' || !f[k]) bad.push(`${tag}: ${k}`); });
     if (!Array.isArray(f.dot) || f.dot.length !== 3 || !f.dot.every(num)) bad.push(`${tag}: dot`);
     if (!r || typeof r !== 'object') { bad.push(`${tag}: range`); return; }
-    if (r.h !== null) bad.push(`${tag}: range.h は null`);
+    if (r.h !== null) {   // KLK-146: 色相を持つ行は [lo, hi]（0 <= lo, hi < 360・lo ≠ hi）。dot は自分の範囲の中
+      const hOk = Array.isArray(r.h) && r.h.length === 2 && r.h.every(v => num(v) && v >= 0 && v < 360) && r.h[0] !== r.h[1];
+      if (!hOk) bad.push(`${tag}: range.h`);
+      else if (Array.isArray(f.dot) && f.dot.length === 3) {
+        const [dh, ds, dl] = f.dot;
+        const inHue = wrapH(dh - r.h[0]) <= wrapH(r.h[1] - r.h[0]);
+        const inS = !r.s || (ds >= r.s[0] && ds <= r.s[1]);
+        if (!inHue || !inS || dl < r.l[0] || dl > r.l[1]) bad.push(`${tag}: dot が範囲の外`);
+      }
+    }
     if (r.s !== null && !rng(r.s)) bad.push(`${tag}: range.s`);
     if (!rng(r.l)) bad.push(`${tag}: range.l`);
     if (r.c !== null && !unit(r.c)) bad.push(`${tag}: range.c`);
     if (r.s === null && r.c === null) bad.push(`${tag}: s と c のどちらも無い`);
     if (typeof f.textNote !== 'boolean') bad.push(`${tag}: textNote`);
   });
-  const keys = FAMILIES.map(f => f.key).join('・');
-  check(`C10 系統の表の形（${FAMILIES.length}行: ${keys}）`,
-    keys === 'pastel・sherbet・nuance・neutral' && bad.length === 0, bad.slice(0, 5).join(' '));
+  const keys = ALL_FAMILIES.map(f => f.key).join('・');
+  check(`C10 系統の表の形（${ALL_FAMILIES.length}行: ${keys}）`,
+    keys === 'pastel・sherbet・nuance・neutral・earth・sand・ecru・nude・sunset' && bad.length === 0, bad.slice(0, 5).join(' '));
 });
 
 // ---- C1 v1.6 と一致 ----------------------------------------------------------

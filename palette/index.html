@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ムードカラー ジェネレーター v1.7</title>
+<title>ムードカラー ジェネレーター v1.8</title>
 <style>
   :root {
     --bg: #f6f7f9;
@@ -404,7 +404,7 @@
 </head>
 <body>
 <header>
-  <h1>ムードカラー ジェネレーター <small>v1.7</small></h1>
+  <h1>ムードカラー ジェネレーター <small>v1.8</small></h1>
   <p>言葉と割合から、メイン / サブ / アクセント / 背景の配色を3案つくります</p>
 </header>
 
@@ -1091,6 +1091,8 @@ function computeBase() {
   // KLK-145: 色の系統（未指定は null）
   const fyKey = document.querySelector('input[name=family]:checked')?.value || '';
   const family = FAMILIES.find(f => f.key === fyKey) || null;
+  // KLK-146 Q1: 色相を持つ系統で、メインカラーの傾向（色）の色相をメインに残す。モノトーン・カラフル・金属・基準カラーありは残さない
+  const mainHue = family && family.range.h && fam && !baseHsl && !fam.mono && !fam.colorful && !fam.metallic ? fam : null;
 
   const hasInput = checked.length > 0 || baseHsl || fam || bgOverride || accentOverride || accentFam || technique || family ||
     document.getElementById('sameHue').checked ||
@@ -1112,7 +1114,7 @@ function computeBase() {
     const n2 = checked.filter(k => k.lightBgs === 2).length;
     lightBgs = n2 * 2 > checked.length ? 2 : 1;          // 区分の多数決。同数は黒2・明1
   }
-  return { H, S, L, hasInput, bgOverride, accentOverride, contrast, disp, metallic, hints, metalAutoDark, lightBgs, accentFam, technique, family };
+  return { H, S, L, hasInput, bgOverride, accentOverride, contrast, disp, metallic, hints, metalAutoDark, lightBgs, accentFam, technique, family, mainHue };
 }
 
 /* ===== 同系色モード ======================================================
@@ -1462,7 +1464,7 @@ function techniqueBg(b, bgc, lightBg) {
    系統を足すときはこの表に1行足す（key・名前・注記・見本・range・textNote）。
    range: s 彩度の範囲 [下限, 上限]（null は彩度で切らない）／l 明度の範囲／
           c HSL のクロマ S×(1−|2L−1|) の上限（null は使わない）／
-          h 色相の範囲（色相を持つ系統で使う予定。null は色相を変えない）
+          h 色相の範囲 [lo, hi]（度。lo から色相が増える向きに hi まで。lo > hi は 0° をまたぐ。null は色相を変えない。KLK-146）
    textNote: 4色とも明るく、見出しと背景の明暗差を範囲の中で取れない系統（注記を出す）
    範囲の中に蛍光（HSV・OKLCH の2本の線）に掛かる色が無いことを、テストで箱の格子を全点調べて確かめている。
    値はすべて HSL（0〜1・度）。 */
@@ -1475,6 +1477,16 @@ const FAMILIES = [
     range: { h: null, s: [0.08, 0.30], l: [0.40, 0.82], c: null }, textNote: false },
   { key: 'neutral', name: 'ニュートラル', note: '白・黒・グレーと、ベージュ・アイボリーなどのごく彩度の低い色', dot: [ 40, .20, .85],
     range: { h: null, s: null, l: [0.05, 0.97], c: 0.08 }, textNote: false },
+  { key: 'earth',  name: 'アース',     note: '土や木の茶系に、ベージュ・カーキまで',                     dot: [ 30, .35, .45],
+    range: { h: [15, 75],  s: [0.18, 0.45], l: [0.25, 0.80], c: null }, textNote: false },
+  { key: 'sand',   name: 'サンド',     note: '砂のような、明るく淡いベージュ',                           dot: [ 40, .35, .72],
+    range: { h: [32, 48],  s: [0.25, 0.45], l: [0.65, 0.80], c: null }, textNote: true },
+  { key: 'ecru',   name: 'エクリュ',   note: '生成り（漂白していない布）のような、黄みのオフホワイト',   dot: [ 50, .30, .88],
+    range: { h: [40, 60],  s: [0.15, 0.50], l: [0.78, 0.95], c: null }, textNote: true },
+  { key: 'nude',   name: 'ヌード',     note: '肌になじむ、明るいピンクベージュ',                         dot: [ 25, .38, .74],
+    range: { h: [18, 35],  s: [0.25, 0.50], l: [0.65, 0.82], c: null }, textNote: true },
+  { key: 'sunset', name: 'サンセット', note: '夕焼けの黄・橙・赤・紫（蛍光にならない鮮やかさまで）',     dot: [ 15, .48, .62],
+    range: { h: [270, 50], s: [0.40, 0.52], l: [0.45, 0.85], c: null }, textNote: false },
 ];
 const FAM_GAP = 0.04;   // 系統の中の背景と、メイン・サブ・アクセントの明度の最小の差
 // 値の組 vals を [lo, hi] へまとめて入れる: はみ出す幅が範囲より狭ければ平行移動、広ければ比例で縮める（順と比は残る）
@@ -1485,6 +1497,25 @@ function fitSpan(vals, lo, hi) {
     return vals.map(v => clamp(v + d, lo, hi));
   }
   return vals.map(v => lo + (v - mn) * (hi - lo) / (mx - mn));
+}
+// KLK-146: 色相の範囲 hr = [lo, hi] の幅（lo から色相が増える向きに hi まで）
+const hueSpan = (hr) => wrap(hr[1] - hr[0]);
+// 色相の組 hs を、基準の色相 ref からの最短の差で展開し、範囲 hr へまとめて入れる。
+// 幅に収まれば最短の向きへ平行移動（入っていれば動かさない。同じ距離なら色相が小さくなる向き）、
+// 収まらなければ比例で縮めて範囲いっぱいに並べる（順は残る）
+function fitHues(hs, ref, hr) {
+  const w = hueSpan(hr);
+  const u = hs.map(x => ref + (((x - ref + 540) % 360) - 180));
+  const mn = Math.min(...u), mx = Math.max(...u);
+  if (mx - mn > w + 1e-12) return u.map(v => wrap(hr[0] + (v - mn) * w / (mx - mn)));
+  let best = null;
+  const k0 = Math.floor((mn - hr[0]) / 360);
+  for (let k = k0 - 1; k <= k0 + 1; k++) {   // 360° ずつずらした範囲の写しのうち、動かす量が最も小さいもの
+    const a = hr[0] + 360 * k;
+    const d = a - mn > 0 ? a - mn : (a + w - mx < 0 ? a + w - mx : 0);
+    if (best === null || Math.abs(d) < Math.abs(best)) best = d;
+  }
+  return u.map(v => wrap(v + best));
 }
 // 最終段: 系統の範囲へ入れる。ex（役割ごとの真偽）が真の役割は触らない
 function fitFamily(c, bgc, fam, ex) {
@@ -1510,6 +1541,12 @@ function fitFamily(c, bgc, fam, ex) {
     const k = 1 - Math.abs(2 * col[r][2] - 1);
     if (col[r][1] * k > R.c) col[r][1] = R.c / k;
   });
+  if (R.h) {   // KLK-146: 色相を持つ系統。3色（と系統に入れる背景）の色相をまとめて範囲へ入れる。
+               // 触らない役割（ex）と色相を残す役割（ex.keepHue）は動かさず、並べる位置の基準にだけ使う
+    const set = ['main', 'sub', 'accent'].concat(ex.bg ? [] : ['bg']);
+    const Hs = fitHues(set.map(r => col[r][0]), c.main[0], R.h);
+    set.forEach((r, i) => { if (!ex[r] && !ex.keepHue[r]) col[r][0] = Hs[i]; });
+  }
   return { c: { main: col.main, sub: col.sub, accent: col.accent }, bgc: col.bg };
 }
 // 系統を効かせない役割（依頼者の決定 P2・P4 と、HEX の指定 D4）
@@ -1520,6 +1557,7 @@ function familyExempt(b, bgc, fixedAccent) {
     sub: false,
     accent: fixedAccent,                                           // D4: アクセント固定は指定の色のまま
     bg: !!b.bgOverride || (bgc[2] < 0.40 && bgc[2] < lo),          // D4: 背景カラー指定／P2: 系統より暗い暗い背景は残す
+    keepHue: { main: !!b.mainHue, sub: false, accent: !!b.accentFam && !fixedAccent, bg: false },   // KLK-146 Q1・Q2: 色相だけ残す（色相を持つ系統のときだけ使う）
   };
 }
 
@@ -1857,21 +1895,27 @@ function familyNotes(b, pats) {
   if (fam) {
     const lo = fam.range.l[0];
     const keptDark = p => !b.bgOverride && p.bg[2] < 0.40 && p.bg[2] < lo;   // familyExempt の bg と同じ条件
-    notes.push(`色の系統「${fam.name}」: 4色（メイン・サブ・アクセント・背景）の明るさ・彩度を系統の範囲に合わせます。`);
-    if (fam.textNote && !b.bgOverride && pats.some(p => !keptDark(p)))
+    const hued = !!fam.range.h;   // KLK-146: 色相を持つ系統
+    notes.push(hued ? `色の系統「${fam.name}」: 4色（メイン・サブ・アクセント・背景）の色相・明るさ・彩度を系統の範囲に合わせます。`
+      : `色の系統「${fam.name}」: 4色（メイン・サブ・アクセント・背景）の明るさ・彩度を系統の範囲に合わせます。`);
+    if (fam.textNote && !b.bgOverride && !b.metallic && pats.some(p => !keptDark(p)))   // KLK-146 L3: 金属のメインは見出しが金属の帯なので出さない
       notes.push('4色とも明るい系統のため、見出しの色（メイン）と背景の明暗差は小さくなります。見出しや文字には濃い本文色を使ってください。');
     const tone = document.querySelector('input[name=tone]:checked')?.value || '';
     const moved = ['warm','gender','formal','light','vivid','muted','contrast','age','season']
       .some(id => +document.getElementById(id).value !== 0);
     if (tone || moved) notes.push('トーンやスライダーによる明るさ・鮮やかさの調整は、系統の範囲の中に収めます（系統が優先）。');
+    if (hued && b.mainHue) notes.push(`メインカラーの傾向「${b.mainHue.name}」の色相はメインに残し、明るさ・彩度だけ系統に合わせます（サブ・アクセント・背景は系統の色相）。`);
     if (b.bgOverride) notes.push('背景カラーの指定はそのまま使い、系統はメイン・サブ・アクセントに効きます。');
     else if (pats.some(keptDark)) notes.push('暗い背景の案は背景を暗いまま使い、系統はメイン・サブ・アクセントに効きます。');
     if (b.metallic) notes.push('金属（ゴールド・シルバー）のメインは金属らしい明るさ・彩度を優先し、系統はサブ・アクセント・背景に効きます。');
     if (b.accentOverride) notes.push('固定したアクセントはそのまま使います。');
     else if (b.accentFam) notes.push('アクセントの傾向は色相として使い、明るさ・彩度は系統に合わせます。');
-    if (b.technique) notes.push(`技法「${b.technique.name}」の色相の関係は保ちますが、明暗・彩度の条件は系統の範囲で満たせない場合があります（系統が優先）。`);
+    if (b.technique) notes.push(hued
+      ? `技法「${b.technique.name}」の色相の関係は系統の色相の範囲に収めて（入りきらないときは縮めて）残し、明暗・彩度の条件は系統の範囲で満たせない場合があります（系統が優先）。`
+      : `技法「${b.technique.name}」の色相の関係は保ちますが、明暗・彩度の条件は系統の範囲で満たせない場合があります（系統が優先）。`);
     const cf = document.querySelector('input[name=colorfam]:checked')?.value || '';
-    if (cf === 'mono' && fam.range.s) notes.push('モノトーンは系統の彩度に合わせて、うっすら色みが付きます。');
+    if (cf === 'mono' && fam.range.s) notes.push(hued ? 'モノトーンは系統の色相・彩度に合わせて、色みが付きます。'
+      : 'モノトーンは系統の彩度に合わせて、うっすら色みが付きます。');
   }
   const txt = notes.join(' ');
   ['famNote', 'famNoteOut'].forEach(id => {

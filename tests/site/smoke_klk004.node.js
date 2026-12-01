@@ -17,6 +17,7 @@
  *   （KLK-139）D5 の往復に配色の技法（technique）を足し、D5d で tq キーの単独・不正値を見る
  *   （KLK-144）D5e で背景を使う技法（tq=ombre の単独復元・bicolor の URL 書き出し）を見る
  *   （KLK-145）D5 の往復に色の系統（family）を足し、D5f で cf キーの単独・不正値・書き出しを見る
+ *   （KLK-146）D5f に色相を持つ系統（cf=sunset の書き出し・cf=earth の単独復元）を足す
  *
  * 実行: node tests/site/smoke_klk004.node.js
  * 終了コード: 0=全PASS / 1=FAILあり / 2=ハーネス異常
@@ -377,6 +378,17 @@ check('D5f 色の系統（cf・KLK-145）: cf だけでも復元し、不正値�
   setRadio('family', 'neutral');
   syncURL(true);
   assert(__lastURL && /[?&]cf=neutral(&|$)/.test(__lastURL), 'URL に cf=neutral が無い: ' + __lastURL);
+  // KLK-146: 色相を持つ系統
+  resetState();
+  setRadio('family', 'sunset');
+  syncURL(true);
+  assert(__lastURL && /[?&]cf=sunset(&|$)/.test(__lastURL), 'URL に cf=sunset が無い: ' + __lastURL);
+  resetState();
+  location.search = '?cf=earth';
+  assert(restoreFromURL() === true, '?cf=earth 単独で false');
+  const b2 = computeBase();
+  assert(b2.family && b2.family.key === 'earth' && b2.hasInput, 'cf=earth が computeBase に反映されない');
+  makePatterns(b2, seed);
 });
 
 // ===== D6: URL不正値・欠損値の fail-safe =====

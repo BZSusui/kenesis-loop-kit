@@ -65,9 +65,11 @@ class TestKLK015Regression(unittest.TestCase):
         # timeout の根拠: 入れ子の全スイートは無負荷で約270秒（2026-09-09実測）。
         # 300秒では並行作業の負荷だけでタイムアウトした実績があるため、
         # 「全緑であること」の検証はそのままに、時間の余裕だけを確保する。
+        # KLK-146: 配色ジェネレーターの動的検査（smoke_klk145・smoke_klk146 等）が増え、入れ子の全スイートが
+        # 900秒を超えた（2026-12-01 実測。全体 1882 秒）ため 1800 秒にする。検証の中身は変えない。
         proc = subprocess.run(
             [sys.executable, "-c", script],
-            capture_output=True, text=True, cwd=str(ROOT), timeout=900,
+            capture_output=True, text=True, cwd=str(ROOT), timeout=1800,
         )
         self.assertEqual(
             proc.returncode, 0,

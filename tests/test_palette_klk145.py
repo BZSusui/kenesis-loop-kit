@@ -1,7 +1,7 @@
 # KLK-145 配色ジェネレーターで色の系統（パステル・シャーベット・ニュアンス・ニュートラル）を選べるようにする のテストを
 # unittest スイートへ束ねるラッパー
-# - 動的検査: tests/site/smoke_klk145.node.js（C1-C12・Node.jsが無い環境ではskip）
-# - 静的検査: palette/index.html の FAMILIES の4行・丸めの関数の置き場所・欄と注記の置き場所・URL・
+# - 動的検査: tests/site/smoke_klk145.node.js（C1-C13・Node.jsが無い環境ではskip）
+# - 静的検査: palette/index.html の FAMILIES の9行（KLK-146 で5行追加）・丸めの関数の置き場所・欄と注記の置き場所・URL・
 #   makePatterns の呼び出し位置・注記の文言・配布物の禁止語
 # - 実ブラウザ: ヘッドレス Chrome で注記の表示を見る（Chrome が無い環境では skip）
 # 設計: docs/designs/KLK-145.md §4.10.6
@@ -54,7 +54,7 @@ def chrome_path():
 
 @unittest.skipUnless(shutil.which("node"), "node が見つからないため動的検査をskip")
 class TestKLK145DynamicSmoke(unittest.TestCase):
-    """smoke_klk145.node.js（C1 v1.6 と一致〜C12 3案が別の配色）が全PASSすること。"""
+    """smoke_klk145.node.js（C1 v1.6 と一致〜C13 3色が背景と潰れない）が全PASSすること。"""
 
     def test_dynamic_smoke_pass(self):
         proc = subprocess.run(
@@ -86,8 +86,8 @@ class TestKLK145Static(unittest.TestCase):
     def test_families_keys_and_names(self):
         blk = self._families_block().group(1)
         keys = re.findall(r"\{ key: '([\w-]+)'", blk)
-        self.assertEqual(keys, ["pastel", "sherbet", "nuance", "neutral"])
-        for name in ("パステル", "シャーベット", "ニュアンス", "ニュートラル"):
+        self.assertEqual(keys, ["pastel", "sherbet", "nuance", "neutral", "earth", "sand", "ecru", "nude", "sunset"])
+        for name in ("パステル", "シャーベット", "ニュアンス", "ニュートラル", "アース", "サンド", "エクリュ", "ヌード", "サンセット"):
             self.assertIn(f"'{name}'", blk, name)
         self.assertIn("const FAM_GAP = 0.04;", self.html, "smoke_klk145 の FAM_GAP と同じ値")
 
