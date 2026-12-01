@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ムードカラー ジェネレーター v1.6</title>
+<title>ムードカラー ジェネレーター v1.7</title>
 <style>
   :root {
     --bg: #f6f7f9;
@@ -404,7 +404,7 @@
 </head>
 <body>
 <header>
-  <h1>ムードカラー ジェネレーター <small>v1.6</small></h1>
+  <h1>ムードカラー ジェネレーター <small>v1.7</small></h1>
   <p>言葉と割合から、メイン / サブ / アクセント / 背景の配色を3案つくります</p>
 </header>
 
@@ -428,6 +428,14 @@
       <summary><span class="sec-title">トーン（色調）</span><span class="sum-state" id="sumTone"></span></summary>
       <div class="sec-body">
         <div id="tones" class="chips"></div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">色の系統</span><span class="sum-state" id="sumFamily"></span></summary>
+      <div class="sec-body">
+        <div id="family" class="chips"></div>
+        <p class="editor-note" id="famNote" hidden></p>
       </div>
     </details>
 
@@ -563,6 +571,8 @@
     </div>
     <!-- KLK-148: 技法の注記の写し（#output の外＝paintOutput の再描画で消えない。中身と表示は render が決める） -->
     <p id="techNoteOut" class="out-note" hidden></p>
+    <!-- KLK-145: 色の系統の注記の写し（技法の注記の下。中身と表示は render が決める） -->
+    <p id="famNoteOut" class="out-note" hidden></p>
     <div id="output" class="patterns">
       <div class="empty">言葉を選ぶか、スライダーを動かして「配色を生成」を押してください。</div>
     </div>
@@ -1078,8 +1088,11 @@ function computeBase() {
   // KLK-139: 配色の技法（未指定は null）
   const tqKey = document.querySelector('input[name=technique]:checked')?.value || '';
   const technique = TECHNIQUES.find(t => t.key === tqKey) || null;
+  // KLK-145: 色の系統（未指定は null）
+  const fyKey = document.querySelector('input[name=family]:checked')?.value || '';
+  const family = FAMILIES.find(f => f.key === fyKey) || null;
 
-  const hasInput = checked.length > 0 || baseHsl || fam || bgOverride || accentOverride || accentFam || technique ||
+  const hasInput = checked.length > 0 || baseHsl || fam || bgOverride || accentOverride || accentFam || technique || family ||
     document.getElementById('sameHue').checked ||
     document.getElementById('cvdCheck').checked || disp !== 'auto' ||
     warmS || genderS || formalS || lightS || vividS || mutedS ||
@@ -1099,7 +1112,7 @@ function computeBase() {
     const n2 = checked.filter(k => k.lightBgs === 2).length;
     lightBgs = n2 * 2 > checked.length ? 2 : 1;          // 区分の多数決。同数は黒2・明1
   }
-  return { H, S, L, hasInput, bgOverride, accentOverride, contrast, disp, metallic, hints, metalAutoDark, lightBgs, accentFam, technique };
+  return { H, S, L, hasInput, bgOverride, accentOverride, contrast, disp, metallic, hints, metalAutoDark, lightBgs, accentFam, technique, family };
 }
 
 /* ===== 同系色モード ======================================================
@@ -1444,6 +1457,70 @@ function techniqueBg(b, bgc, lightBg) {
   return out;
 }
 
+/* ===== 色の系統（KLK-145） ================================================
+   名前で選ぶ色の系統。選ぶと4つの役割（メイン・サブ・アクセント・背景）を range の範囲に入れる（最終段 fitFamily）。
+   系統を足すときはこの表に1行足す（key・名前・注記・見本・range・textNote）。
+   range: s 彩度の範囲 [下限, 上限]（null は彩度で切らない）／l 明度の範囲／
+          c HSL のクロマ S×(1−|2L−1|) の上限（null は使わない）／
+          h 色相の範囲（色相を持つ系統で使う予定。null は色相を変えない）
+   textNote: 4色とも明るく、見出しと背景の明暗差を範囲の中で取れない系統（注記を出す）
+   範囲の中に蛍光（HSV・OKLCH の2本の線）に掛かる色が無いことを、テストで箱の格子を全点調べて確かめている。
+   値はすべて HSL（0〜1・度）。 */
+const FAMILIES = [
+  { key: 'pastel',  name: 'パステル',     note: '明るく淡い、やわらかな色',                         dot: [340, .45, .86],
+    range: { h: null, s: [0.30, 0.60], l: [0.80, 0.92], c: null }, textNote: true },
+  { key: 'sherbet', name: 'シャーベット', note: '淡く明るく、パステルより澄んだ色',                   dot: [190, .62, .78],
+    range: { h: null, s: [0.50, 0.75], l: [0.72, 0.84], c: null }, textNote: true },
+  { key: 'nuance',  name: 'ニュアンス',   note: '彩度を抑えた、くすみのある色（スモーキーな濃さまで）', dot: [ 20, .18, .62],
+    range: { h: null, s: [0.08, 0.30], l: [0.40, 0.82], c: null }, textNote: false },
+  { key: 'neutral', name: 'ニュートラル', note: '白・黒・グレーと、ベージュ・アイボリーなどのごく彩度の低い色', dot: [ 40, .20, .85],
+    range: { h: null, s: null, l: [0.05, 0.97], c: 0.08 }, textNote: false },
+];
+const FAM_GAP = 0.04;   // 系統の中の背景と、メイン・サブ・アクセントの明度の最小の差
+// 値の組 vals を [lo, hi] へまとめて入れる: はみ出す幅が範囲より狭ければ平行移動、広ければ比例で縮める（順と比は残る）
+function fitSpan(vals, lo, hi) {
+  const mn = Math.min(...vals), mx = Math.max(...vals);
+  if (mx - mn <= hi - lo + 1e-12) {
+    const d = mn < lo ? lo - mn : (mx > hi ? hi - mx : 0);
+    return vals.map(v => clamp(v + d, lo, hi));
+  }
+  return vals.map(v => lo + (v - mn) * (hi - lo) / (mx - mn));
+}
+// 最終段: 系統の範囲へ入れる。ex（役割ごとの真偽）が真の役割は触らない
+function fitFamily(c, bgc, fam, ex) {
+  const R = fam.range, [lo, hi] = R.l;
+  const col = { main: c.main.slice(), sub: c.sub.slice(), accent: c.accent.slice(), bg: bgc.slice() };
+  if (!ex.bg) {   // 背景: 範囲の中の最も近い値
+    col.bg[2] = clamp(col.bg[2], lo, hi);
+    if (R.s) col.bg[1] = clamp(col.bg[1], R.s[0], R.s[1]);
+  }
+  // メイン・サブ・アクセント: 背景が明度の範囲の中にあれば、背景から FAM_GAP 以上離れた側（元のメインがいる側）に置く
+  let clo = lo, chi = hi;
+  const bL = col.bg[2];
+  if (bL >= lo && bL <= hi) { if (bL >= c.main[2]) chi = Math.max(lo, bL - FAM_GAP); else clo = Math.min(hi, bL + FAM_GAP); }
+  const roles = ['main', 'sub', 'accent'].filter(r => !ex[r]);
+  if (roles.length) {
+    const Ls = fitSpan(roles.map(r => col[r][2]), clo, chi);
+    roles.forEach((r, i) => { col[r][2] = Ls[i]; });
+    if (R.s) { const Ss = fitSpan(roles.map(r => col[r][1]), R.s[0], R.s[1]); roles.forEach((r, i) => { col[r][1] = Ss[i]; }); }
+  }
+  if (R.c !== null) ['main', 'sub', 'accent', 'bg'].filter(r => !ex[r]).forEach(r => {   // クロマの上限（色相・明度は変えない）
+    const k = 1 - Math.abs(2 * col[r][2] - 1);
+    if (col[r][1] * k > R.c) col[r][1] = R.c / k;
+  });
+  return { c: { main: col.main, sub: col.sub, accent: col.accent }, bgc: col.bg };
+}
+// 系統を効かせない役割（依頼者の決定 P2・P4 と、HEX の指定 D4）
+function familyExempt(b, bgc, fixedAccent) {
+  const lo = b.family.range.l[0];
+  return {
+    main: !!b.metallic,                                            // P4: 金属のメインは帯を優先
+    sub: false,
+    accent: fixedAccent,                                           // D4: アクセント固定は指定の色のまま
+    bg: !!b.bgOverride || (bgc[2] < 0.40 && bgc[2] < lo),          // D4: 背景カラー指定／P2: 系統より暗い暗い背景は残す
+  };
+}
+
 /* ===== 3パターン生成 ====================================================
    基準HSLから、配色理論の異なる3案を作る。乱数は使わず入力から一意に決まる。 */
 function makePatterns(b, seed) {
@@ -1504,6 +1581,7 @@ function makePatterns(b, seed) {
   }
   const modes = ['neutral', 'tint', 'soft'];
   const sw = b.technique && b.technique.rule.bgRel ? b.technique.rule.bgRel.swatch : '';   // KLK-144: 見本の帯（表示だけ）
+  const familyFit = (b, c, bgc, fixedAccent) => fitFamily(c, bgc, b.family, familyExempt(b, bgc, fixedAccent));   // KLK-145
   return picks.map((sc, i) => {
     let c = sc.make(H, S, L, rng);
     let note = sc.note;
@@ -1561,10 +1639,14 @@ function makePatterns(b, seed) {
       c.main = clampMetalBand(c.main, b.metallic.variant, bgc[2] < 0.45);
       if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam, bgc,
         bgc[2] < 0.45 ? b.metallic.variant.band.lDark : b.metallic.variant.band.l);   // KLK-139・KLK-144
+      if (b.family) ({ c, bgc } = familyFit(b, c, bgc, fixedAccent));   // KLK-145: 最終段
+      if (b.family) note += `（色の系統: ${b.family.name}）`;
       return sw ? { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, metal: true, swatch: sw }
                 : { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, metal: true };
     }
     if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam, bgc, null);   // KLK-139: 最終段
+    if (b.family) ({ c, bgc } = familyFit(b, c, bgc, fixedAccent));   // KLK-145: 最終段
+    if (b.family) note += `（色の系統: ${b.family.name}）`;
     return sw ? { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, swatch: sw }
               : { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc };
   });
@@ -1589,6 +1671,9 @@ function updateSummaries() {
   const toneKey = document.querySelector('input[name=tone]:checked')?.value || '';
   const tone = TONES.find(t => t.key === toneKey);
   set('sumTone', tone ? tone.name : '');
+  const fyKey = document.querySelector('input[name=family]:checked')?.value || '';   // KLK-145
+  const fy = FAMILIES.find(f => f.key === fyKey);
+  set('sumFamily', fy ? fy.name : '');
   const kw = [...document.querySelectorAll('#keywords input:checked')].filter(el => el.value).length;
   set('sumKw', kw ? `${kw}個選択` : '');
   const baseParts = [];
@@ -1689,6 +1774,8 @@ function syncURL(hasInput) {
   if (accKey) p.set('ac', accKey);
   const tqKey = document.querySelector('input[name=technique]:checked')?.value || '';  // KLK-139
   if (tqKey) p.set('tq', tqKey);
+  const cfKey = document.querySelector('input[name=family]:checked')?.value || '';  // KLK-145
+  if (cfKey) p.set('cf', cfKey);
   const toneKey = document.querySelector('input[name=tone]:checked')?.value || '';
   if (toneKey) p.set('t', toneKey);
   const kws = [...document.querySelectorAll('#keywords input:checked')].map(el => el.value).filter(Boolean);
@@ -1711,7 +1798,7 @@ function syncURL(hasInput) {
 // ページ読み込み時の復元。不正値・未知キーはすべて黙って無視する（fail-safe）
 function restoreFromURL() {
   const params = new URLSearchParams(location.search);
-  const KNOWN = ['v', 'c', 'mv', 'ac', 'tq', 't', 'k', 'base', 'accent', 'bg', 'sh', 'dm', 'cvd', 'seed', ...URL_SLIDERS];
+  const KNOWN = ['v', 'c', 'mv', 'ac', 'tq', 'cf', 't', 'k', 'base', 'accent', 'bg', 'sh', 'dm', 'cvd', 'seed', ...URL_SLIDERS];
   if (![...params.keys()].some(k => KNOWN.includes(k))) return false; // 既知キー無し → 従来どおり空の初期表示
   const checkRadio = (sel) => { const el = document.querySelector(sel); if (el) el.checked = true; };
   const famKey = params.get('c') || '';
@@ -1722,6 +1809,8 @@ function restoreFromURL() {
   if (ac && Object.prototype.hasOwnProperty.call(ACCENT_FAMS, ac)) checkRadio(`input[name=accentfam][value="${CSS.escape(ac)}"]`);
   const tq = params.get('tq');  // KLK-139: 配色の技法（未知の値は無視）
   if (tq && TECHNIQUES.some(x => x.key === tq)) checkRadio(`input[name=technique][value="${CSS.escape(tq)}"]`);
+  const cf = params.get('cf');  // KLK-145: 色の系統（未知の値は無視）
+  if (cf && FAMILIES.some(x => x.key === cf)) checkRadio(`input[name=family][value="${CSS.escape(cf)}"]`);
   const t = params.get('t');
   if (t) checkRadio(`input[name=tone][value="${CSS.escape(t)}"]`);
   const k = params.get('k');
@@ -1759,6 +1848,36 @@ function restoreFromURL() {
   return true;
 }
 
+// KLK-145: 色の系統の注記。生成結果（pats）を見て書き、「色の系統」欄（#famNote）と出力欄（#famNoteOut）に同じ文を出す
+function familyNotes(b, pats) {
+  const fam = b && b.family;
+  const notes = [];
+  if (fam) {
+    const lo = fam.range.l[0];
+    const keptDark = p => !b.bgOverride && p.bg[2] < 0.40 && p.bg[2] < lo;   // familyExempt の bg と同じ条件
+    notes.push(`色の系統「${fam.name}」: 4色（メイン・サブ・アクセント・背景）の明るさ・彩度を系統の範囲に合わせます。`);
+    if (fam.textNote && !b.bgOverride && pats.some(p => !keptDark(p)))
+      notes.push('4色とも明るい系統のため、見出しの色（メイン）と背景の明暗差は小さくなります。見出しや文字には濃い本文色を使ってください。');
+    const tone = document.querySelector('input[name=tone]:checked')?.value || '';
+    const moved = ['warm','gender','formal','light','vivid','muted','contrast','age','season']
+      .some(id => +document.getElementById(id).value !== 0);
+    if (tone || moved) notes.push('トーンやスライダーによる明るさ・鮮やかさの調整は、系統の範囲の中に収めます（系統が優先）。');
+    if (b.bgOverride) notes.push('背景カラーの指定はそのまま使い、系統はメイン・サブ・アクセントに効きます。');
+    else if (pats.some(keptDark)) notes.push('暗い背景の案は背景を暗いまま使い、系統はメイン・サブ・アクセントに効きます。');
+    if (b.metallic) notes.push('金属（ゴールド・シルバー）のメインは金属らしい明るさ・彩度を優先し、系統はサブ・アクセント・背景に効きます。');
+    if (b.accentOverride) notes.push('固定したアクセントはそのまま使います。');
+    else if (b.accentFam) notes.push('アクセントの傾向は色相として使い、明るさ・彩度は系統に合わせます。');
+    if (b.technique) notes.push(`技法「${b.technique.name}」の色相の関係は保ちますが、明暗・彩度の条件は系統の範囲で満たせない場合があります（系統が優先）。`);
+    const cf = document.querySelector('input[name=colorfam]:checked')?.value || '';
+    if (cf === 'mono' && fam.range.s) notes.push('モノトーンは系統の彩度に合わせて、うっすら色みが付きます。');
+  }
+  const txt = notes.join(' ');
+  ['famNote', 'famNoteOut'].forEach(id => {
+    const el = document.getElementById(id);
+    el.textContent = txt;
+    el.hidden = !txt;
+  });
+}
 function render() {
   updateSummaries();
   closeEditor();
@@ -1769,6 +1888,8 @@ function render() {
       '<div class="empty">言葉を選ぶか、スライダーを動かして「配色を生成」を押してください。</div>';
     document.getElementById('outputTools').hidden = true;   // 空表示のときはコピー形式トグルを隠す
     document.getElementById('techNoteOut').hidden = true;   // KLK-148: 空表示のときは注記の写しも隠す
+    document.getElementById('famNoteOut').hidden = true;    // KLK-145: 系統の注記も隠す
+    document.getElementById('famNote').hidden = true;
     syncURL(false);
     return;
   }
@@ -1779,6 +1900,7 @@ function render() {
   const techNoteOut = document.getElementById('techNoteOut');
   techNoteOut.textContent = document.getElementById('techNote').textContent;
   techNoteOut.hidden = !techNoteOut.textContent;
+  familyNotes(b, currentPatterns);   // KLK-145
   paintOutput();
   syncURL(true);
 }
@@ -1955,6 +2077,14 @@ function buildTones() {
     </label>`).join('');
 }
 
+function buildFamilies() {   // KLK-145
+  const box = document.getElementById('family');
+  const none = `<label class="chip color"><input type="radio" name="family" value="" checked><span><i class="none"></i>指定なし</span></label>`;
+  box.innerHTML = none + FAMILIES.map(f => `<label class="chip color" title="${f.note}">
+      <input type="radio" name="family" value="${f.key}"><span><i style="background:${hslToHex(...f.dot)}"></i>${f.name}</span>
+    </label>`).join('');
+}
+
 // ジャンル（業種）だけは色相の平均で濁らないよう単一選択（radio）にする
 const GENRE_CAT = 'ジャンル（業種）';
 function buildKeywords() {
@@ -2127,6 +2257,7 @@ buildColors();
 buildAccentFams();
 buildTechniques();
 buildTones();
+buildFamilies();
 buildKeywords();
 syncBaseUI();
 syncAccentUI();
@@ -2183,6 +2314,7 @@ document.getElementById('reset').addEventListener('click', () => {
   document.querySelector('input[name=colorfam][value=""]').checked = true;
   document.querySelector('input[name=accentfam][value=""]').checked = true;  // KLK-142
   document.querySelector('input[name=technique][value=""]').checked = true;  // KLK-139
+  document.querySelector('input[name=family][value=""]').checked = true;  // KLK-145
   document.querySelector('input[name=mv-gold][value="yellow"]').checked = true;  // 色味は先頭値へ
   document.querySelector('input[name=mv-silver][value="cool"]').checked = true;
   syncMetallicUI();
@@ -2201,7 +2333,7 @@ document.getElementById('sameHue').addEventListener('change', render);
 // 入力が変わったら自動で更新（生成ボタンを押さなくても反映）
 // ※ .panel 内に限定する。モーダル(#editor)内のH/S/Lスライダーも .slider 構造を
 //    使っているため、限定しないと微調整のたびに再生成が走りモーダルが閉じてしまう
-document.querySelectorAll('#colorfam input, #accentfam input, #technique input, #keywords input, .panel .slider input').forEach(el =>
+document.querySelectorAll('#colorfam input, #accentfam input, #technique input, #family input, #keywords input, .panel .slider input').forEach(el =>
   el.addEventListener('input', render));
 document.querySelectorAll('#dispmode input').forEach(el => el.addEventListener('change', render));
 document.getElementById('cvdCheck').addEventListener('change', render);

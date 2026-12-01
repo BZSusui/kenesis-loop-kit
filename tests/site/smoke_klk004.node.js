@@ -16,6 +16,7 @@
  *   （KLK-142）D5 の往復にアクセントカラーの傾向（accentfam）を足し、D5c で ac キーの単独・不正値を見る
  *   （KLK-139）D5 の往復に配色の技法（technique）を足し、D5d で tq キーの単独・不正値を見る
  *   （KLK-144）D5e で背景を使う技法（tq=ombre の単独復元・bicolor の URL 書き出し）を見る
+ *   （KLK-145）D5 の往復に色の系統（family）を足し、D5f で cf キーの単独・不正値・書き出しを見る
  *
  * 実行: node tests/site/smoke_klk004.node.js
  * 終了コード: 0=全PASS / 1=FAILあり / 2=ハーネス異常
@@ -105,6 +106,8 @@ function resetState() {
   COLORS.filter(c => ACCENT_FAMS[c.key]).forEach(c => __mkInput('accentfam', c.key, 'radio', false));
   __mkInput('technique', '', 'radio', true);   // KLK-139: 配色の技法
   TECHNIQUES.forEach(t => __mkInput('technique', t.key, 'radio', false));
+  __mkInput('family', '', 'radio', true);   // KLK-145: 色の系統
+  FAMILIES.forEach(f => __mkInput('family', f.key, 'radio', false));
   __mkInput('tone', '', 'radio', true);
   TONES.forEach(t => __mkInput('tone', t.key, 'radio', false));
   ['auto','light','dark'].forEach((v, i) => __mkInput('dispmode', v, 'radio', i === 0));
@@ -132,7 +135,7 @@ function captureState() {
   const val = (name) => (__inputs.find(i => i.name === name && i.checked) || {}).value ?? null;
   return JSON.stringify({
     colorfam: val('colorfam'), mvGold: val('mv-gold'), mvSilver: val('mv-silver'), accentfam: val('accentfam'),
-    technique: val('technique'), tone: val('tone'), dispmode: val('dispmode'),
+    technique: val('technique'), family: val('family'), tone: val('tone'), dispmode: val('dispmode'),
     kw: __kwInputs.filter(i => i.checked && i.value).map(i => i.value).sort(),
     sliders: Object.fromEntries(URL_SLIDERS.map(id => [id, +__ids[id].value])),
     useBase: __ids.useBase.checked, basePick: __ids.basePick.value, baseHex: __ids.baseHex.value,
@@ -276,6 +279,7 @@ check('D5 syncURL→restoreFromURL の往復で入力状態・seed・生成3案�
   setRadio('mv-gold', 'pink');
   setRadio('accentfam', 'teal');  // KLK-142
   setRadio('technique', 'tone-in-tone');  // KLK-139
+  setRadio('family', 'nuance');  // KLK-145
   setRadio('tone', TONES[6].key); // deep
   setRadio('dispmode', 'dark');
   const genreKey = GENRE + '/' + Object.keys(KEYWORDS[GENRE])[0];
@@ -356,6 +360,23 @@ check('D5e 背景を使う技法（KLK-144）: tq=ombre 単独で復元し、bic
   setRadio('technique', 'bicolor');
   syncURL(true);
   assert(__lastURL && /[?&]tq=bicolor(&|$)/.test(__lastURL), 'URL に tq=bicolor が無い: ' + __lastURL);
+});
+
+check('D5f 色の系統（cf・KLK-145）: cf だけでも復元し、不正値は無視、URL に書き出す', () => {
+  resetState();
+  location.search = '?cf=pastel';
+  assert(restoreFromURL() === true, '?cf=pastel 単独で false');
+  const b = computeBase();
+  assert(b.family && b.family.key === 'pastel' && b.hasInput, 'cf=pastel が computeBase に反映されない');
+  makePatterns(b, seed);
+  resetState();
+  location.search = '?cf=neon&seed=5';
+  assert(restoreFromURL() === true, '?cf=neon&seed=5 で false');
+  assert(JSON.parse(captureState()).family === '', '不正値 cf=neon が取り込まれた');
+  resetState();
+  setRadio('family', 'neutral');
+  syncURL(true);
+  assert(__lastURL && /[?&]cf=neutral(&|$)/.test(__lastURL), 'URL に cf=neutral が無い: ' + __lastURL);
 });
 
 // ===== D6: URL不正値・欠損値の fail-safe =====
