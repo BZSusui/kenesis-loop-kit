@@ -11,6 +11,7 @@
  *       docs/designs/KLK-140.md §4.13.10（任意オプション baseHex。既定の振る舞いは不変）
  *       docs/designs/KLK-142.md §4.8（任意オプション accentfam・accentFams()。既定の振る舞いは不変）
  *       docs/designs/KLK-139.md §4.9.2（任意オプション technique・techniques()・techSCap()。既定の振る舞いは不変）
+ *       docs/designs/KLK-144.md §4.9.2（任意オプション raw・techStats()。既定の振る舞いは不変）
  */
 'use strict';
 const fs = require('fs');
@@ -104,7 +105,7 @@ function __check(label) {
   if (!el) throw new Error('NO_LABEL:' + label);
   el.checked = true;
 }
-// opt（KLK-140・任意）: { sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam（KLK-142）, technique（KLK-139） }
+// opt（KLK-140・任意）: { sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam（KLK-142）, technique（KLK-139）, raw（KLK-144） }
 function __generate(labels, ageSlider, s, opt) {
   __reset(ageSlider);
   labels.forEach(__check);
@@ -145,14 +146,20 @@ function __generate(labels, ageSlider, s, opt) {
     }
   }
   const pats = makePatterns(computeBase(), s);
-  return pats.map(p => ({ scheme: p.name, bg: hslToHex(...p.bg), main: hslToHex(...p.main),
-                          sub: hslToHex(...p.sub), accent: hslToHex(...p.accent) }));
+  return pats.map(p => {
+    const o = { scheme: p.name, bg: hslToHex(...p.bg), main: hslToHex(...p.main),
+                sub: hslToHex(...p.sub), accent: hslToHex(...p.accent) };
+    // KLK-144: raw のときだけ、生の [H, S, L] の写しと見本の印を足す（既定の5項目は不変）
+    if (opt && opt.raw) { o.hsl = { bg: p.bg.slice(), main: p.main.slice(), sub: p.sub.slice(), accent: p.accent.slice() }; o.swatch = p.swatch || ''; }
+    return o;
+  });
 }
 return { generate: __generate, hasLabel: __hasLabel, initialSeed: (__SEED_EXPR__),
          keywords: () => JSON.parse(JSON.stringify(KEYWORDS)),
          accentFams: () => (typeof ACCENT_FAMS === 'object' ? JSON.parse(JSON.stringify(ACCENT_FAMS)) : null),
          techniques: () => (typeof TECHNIQUES === 'object' ? JSON.parse(JSON.stringify(TECHNIQUES)) : null),
-         techSCap: (h, l) => (typeof techSCap === 'function' ? techSCap(h, l) : null) };
+         techSCap: (h, l) => (typeof techSCap === 'function' ? techSCap(h, l) : null),
+         techStats: () => (typeof techStats === 'object' ? Object.assign({}, techStats) : null) };
 `;
 
 let _cache = null;
@@ -182,18 +189,20 @@ function load() {
     accentFams: () => api.accentFams(),
     techniques: () => api.techniques(),
     techSCap: (h, l) => api.techSCap(h, l),
+    techStats: () => api.techStats(),   // KLK-144: 技法の丸めのフォールバック回数（v1.5 の palette では null）
     // 既存の呼び出し { dictLabel, age, seed } は従来どおり。KLK-140 の任意オプション:
     //  labels（語の配列・dictLabel と併用不可）/ sliders（age 以外。-100..100）/ disp（'auto'|'light'|'dark'）/
     //  sameHue / accentHex・bgHex（固定）/ colorfam（COLORS の key）/
     //  mv（金属の色味バリエーションの key。colorfam が gold/silver のときだけ有効。KLK-140 改善ループ1）/
     //  baseHex（基準カラー。useBase を ON にして値を入れる。KLK-140 改善ループ2）/
     //  accentfam（アクセントカラーの傾向。ACCENT_FAMS の key。KLK-142）/
-    //  technique（配色の技法。TECHNIQUES の key。KLK-139）
-    generate({ dictLabel, labels, age = 0, seed, sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam, technique }) {
+    //  technique（配色の技法。TECHNIQUES の key。KLK-139）/
+    //  raw（true のとき各案に hsl: { bg, main, sub, accent }（生の [H, S, L]）と swatch（見本の印）を足す。KLK-144）
+    generate({ dictLabel, labels, age = 0, seed, sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam, technique, raw }) {
       if (dictLabel !== undefined && labels !== undefined) throw new HarnessError('dictLabel と labels は併用できない');
       const list = labels !== undefined ? labels : [dictLabel];
-      const hasOpt = [sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam, technique].some(v => v !== undefined);
-      const opt = hasOpt ? { sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam, technique } : null;
+      const hasOpt = [sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam, technique, raw].some(v => v !== undefined);
+      const opt = hasOpt ? { sliders, disp, sameHue, accentHex, bgHex, colorfam, mv, baseHex, accentfam, technique, raw } : null;
       try {
         return api.generate(list, Math.round(age * 100), seed === undefined ? api.initialSeed : seed, opt);
       } catch (e) {

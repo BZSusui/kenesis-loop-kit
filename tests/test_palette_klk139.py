@@ -1,5 +1,5 @@
 # KLK-139 配色の技法を名前で選べるようにする のテストを unittest スイートへ束ねるラッパー
-# - 動的検査: tests/site/smoke_klk139.node.js（B1-B11・Node.jsが無い環境ではskip）
+# - 動的検査: tests/site/smoke_klk139.node.js（B1-B13・Node.jsが無い環境ではskip）
 # - 静的検査: palette/index.html のチップの置き場所・TECHNIQUES・彩度の上限の表・リセット・イベント・URL・注記・配布物の禁止語
 # 設計: docs/designs/KLK-139.md §4.9.6
 import re
@@ -19,7 +19,7 @@ T_SCAP_H = [.85, .72, .62, .50, .49, .72, .72, 1, .83, .53, .53, .72]
 
 @unittest.skipUnless(shutil.which("node"), "node が見つからないため動的検査をskip")
 class TestKLK139DynamicSmoke(unittest.TestCase):
-    """smoke_klk139.node.js（B1 未指定時の一致〜B11 表の形）が全PASSすること。"""
+    """smoke_klk139.node.js（B1 未指定時の一致〜B13 基準カラーの総当たり）が全PASSすること。"""
 
     def test_dynamic_smoke_pass(self):
         proc = subprocess.run(
@@ -55,7 +55,8 @@ class TestKLK139Static(unittest.TestCase):
     def test_techniques_keys_and_names(self):
         blk = self._techniques_block().group(1)
         keys = re.findall(r"\{ key: '([\w-]+)'", blk)
-        self.assertEqual(keys, ["camaieu", "tone-on-tone", "tone-in-tone", "dyad"])
+        # 先頭4件が KLK-139 の技法（後ろに足した行の検査は test_palette_klk144）
+        self.assertEqual(keys[:4], ["camaieu", "tone-on-tone", "tone-in-tone", "dyad"])
         for name in ("カマイユ", "トーンオントーン", "ドミナントカラー", "トーンイントーン", "ドミナントトーン", "ダイアード"):
             self.assertIn(f"'{name}'", blk, name)
 

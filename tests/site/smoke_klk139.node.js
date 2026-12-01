@@ -2,29 +2,30 @@
 /*
  * KLK-139 配色の技法 — 動的検査（Node 標準のみ・判定データは使わない）
  *
- *   技法は gen.techniques()（palette の TECHNIQUES）から読み、表の全行を検査する。
- *   共通の入力: 語44（辞書43語＋語なし）× シード（初期・1〜8）× オプション20種 × 全技法
+ *   技法は gen.techniques()（palette の TECHNIQUES）から読み、rule.bgRel を持たない行（KLK-139 の4行）を検査する。
+ *   B11（表の形）だけは全行を見る。背景を使う技法（KLK-144 の3行）の定義は smoke_klk144 が検査する。
+ *   定義は生の HSL（アダプタの raw・許容差 1e-9）で検査する（KLK-144 M1）。HEX で見るのは蛍光だけ。
+ *   共通の入力: 語44（辞書43語＋語なし）× シード（初期・1〜8）× オプション18種 × 4技法
  *   B1  未指定時の一致: 技法なしの出力の指紋 968 件が、v1.4 で書いたゴールデンと一致（ゴールデンが無ければ FAIL）
  *   B2  定義を満たす: サブ（とアクセント。fixed・acRed はアクセントを除く）が rule の範囲
- *       （色相差 hue・hueGap・彩度差 sat・明度差 light・lightGap）。色味 (1−|2L−1|)×S が 0.06 未満の色を含む組は
- *       色相の条件を見ない。彩度差の超過は「メインより低く、かつ techSCap の近傍の最大値＋0.03 以下」のときだけ例外
+ *       （色相差 hue・hueGap・彩度差 sat・明度差 light・lightGap）を生の HSL で許容差 1e-9 で満たす。
+ *       彩度差の超過は「メインより低く、かつ techSCap(h, l) − 0.01 と 1e-9 以内で一致」のときだけ例外
  *   B3  蛍光なし: サブ・アクセント（固定・傾向のアクセントは除く）が物差しの蛍光でなく、OKLCH「C>=0.20 かつ L>=0.65」でもない
  *   B4  同系色は効かない: 技法＋sameHue の出力が技法だけの出力と完全一致（案名を含む）
  *   B5  固定が勝つ: fixed で全案のアクセントが #e8590c
- *   B6  傾向が勝つ: 傾向14色 × 全技法 × 語44 × シード9 で、アクセントが「同じ入力で技法なし」のアクセントと一致
+ *   B6  傾向が勝つ: 傾向14色 × 4技法 × 語44 × シード9 で、アクセントが「同じ入力で技法なし」のアクセントと一致
  *   B7  メイン・背景は変えない: 技法なしの案名が「ベージュ＋濃い一点」の案を除き、main・bg が技法なしと一致
  *   B8  案名: 3案の名前が「{name}・{variants[i].label}」
- *   B9  金属: gold・silver（色味3種ずつ）× 語44 × シード9 × 全技法で B8・B2・B3
- *   B10 明るい案を混ぜる11語 × シード1〜32 × メイン{なし・ゴールド・シルバー}× 全技法で B2・B3
+ *   B9  金属: gold・silver（色味3種ずつ）× 語44 × シード9 × 4技法で B8・B2・B3
+ *   B10 明るい案を混ぜる11語 × シード1〜32 × メイン{なし・ゴールド・シルバー}× 4技法で B2・B3
  *   B11 表の形: 全行が key・name・alias・note・hJit・variants（3件）・rule を持ち、key が重ならない
  *   B12 暗い・明るい＋高コントラスト（明るさ ±100 × コントラスト +50・+100 × 表示モード3種 × 語44 × シード10）で B2・B3（tester 差し戻し 1 の回帰）
- *   B13 基準カラーの明度の総当たり（色相5 × 彩度3 × 明度41段 × コントラスト5段 × 表示モード3種 × シード3）で B2・B3（同上）
  *   B13 基準カラーの明度の総当たり（色相5 × 彩度3 × 明度41段 × コントラスト5段 × 表示モード3種 × シード3）で B2・B3（同上）
  *
  * 実行: node tests/site/smoke_klk139.node.js                 （検査）
  *       node tests/site/smoke_klk139.node.js --write-golden  （palette が v1.4 の指紋のときだけ、ゴールデンを新規に書く）
  * 終了コード: 0=全PASS（または書き出し成功）/ 1=FAILあり（または書き出し拒否）/ 2=ハーネス異常
- * 設計: docs/designs/KLK-139.md §4.9
+ * 設計: docs/designs/KLK-139.md §4.9・docs/designs/KLK-144.md §4.10（4行に絞る・生の HSL・記録のずれ）
  */
 'use strict';
 const fs = require('fs');
@@ -75,7 +76,7 @@ const GOLDEN_OPTIONS = Object.assign({}, OPTIONS18, {
   mono: { colorfam: 'mono' }, acRed: { accentfam: 'red' },
   acSame: { accentfam: 'silver', sameHue: true }, goldAc: { colorfam: 'gold', accentfam: 'navy' },
 });
-// B2〜B8 の共通: 18種から gold・gunmetal を除き、mono・acRed を足した20種（金属は B9 で見る）
+// B2〜B8 の共通: 18種から gold・gunmetal を除き、mono・acRed を足した18種（金属は B9 で見る）
 const OPTIONS = {};
 Object.keys(OPTIONS18).filter(k => k !== 'gold' && k !== 'gunmetal').forEach(k => { OPTIONS[k] = OPTIONS18[k]; });
 OPTIONS.mono = { colorfam: 'mono' };
@@ -85,13 +86,8 @@ const FAMS = ['red', 'pink', 'orange', 'yellow', 'ygreen', 'green', 'teal', 'blu
 const TYPE_B = 'ベージュ＋濃い一点';
 
 const lchOf = hex => R.rgbToOklch(R.hexToRgb(hex));
-const hslOf = hex => R.rgbToHsl(R.hexToRgb(hex));
 const hueDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
-const chromaOf = ([, s, l]) => (1 - Math.abs(2 * l - 1)) * s;
-const HT = 2, ST = 0.03, LT = 0.02, CMIN = 0.06;   // 許容差（HEX に丸めた誤差の分）・灰色に近い色の線
-// 色相の許容差: 通常は ±2°。色味が小さい色は HEX の1段（1/255）で色相が大きく動くので、
-// その分（1段あたり約 60/255/色味 度を2色分）を上限に広げる（tester 差し戻し 1 で見つかった灰色寄りの色）
-const hueTol = (a, b) => Math.max(HT, (60 / 255) * (1 / chromaOf(a) + 1 / chromaOf(b)));
+const EPS = 1e-9;   // 生の HSL での許容差（KLK-144 M1）
 
 function gen9(word, opt, extra) {
   const labels = word === NO_WORD ? [] : [word];
@@ -129,31 +125,30 @@ if (!TECHS) {
   console.error('[HARNESS ERROR] palette に TECHNIQUES が無い（v1.4 のままか、切り出し範囲の外にある）');
   process.exit(2);
 }
+const TECHS139 = TECHS.filter(t => !(t.rule && t.rule.bgRel));   // KLK-139 の4行（背景を使う技法は smoke_klk144）
 
-// ---- 定義の検査（B2）---------------------------------------------------------
+// ---- 定義の検査（B2。生の HSL・許容差 1e-9。KLK-144 M1）---------------------------
 const exc = {};   // 技法 key → 彩度の例外の件数（案）
-const capNear = (h, l) => Math.max(...[-3, 0, 3].flatMap(dh => [-0.01, 0, 0.01].map(dl => gen.techSCap(h + dh, l + dl))));
 function ruleFails(t, p, keepAccent) {
-  const r = t.rule, m = hslOf(p.main), fails = [];
+  if (!p.hsl) throw new Gen.HarnessError('generate に raw: true を渡していない（生の HSL が無い）');
+  const r = t.rule, m = p.hsl.main, fails = [];
   const roles = keepAccent ? ['sub'] : ['sub', 'accent'];
   const c = {};
   let excused = false;
   for (const role of roles) {
-    const x = c[role] = hslOf(p[role]);
-    if (chromaOf(m) >= CMIN && chromaOf(x) >= CMIN) {
-      const d = hueDiff(x[0], m[0]), ht = hueTol(m, x);
-      if (d < r.hue[role][0] - ht || d > r.hue[role][1] + ht) fails.push(`hue:${role}`);
-    }
-    if (r.sat && Math.abs(x[1] - m[1]) > r.sat[role] + ST) {
-      if (x[1] < m[1] && x[1] <= capNear(x[0], x[2]) + ST) excused = true;
+    const x = c[role] = p.hsl[role];
+    const d = hueDiff(x[0], m[0]);
+    if (d < r.hue[role][0] - EPS || d > r.hue[role][1] + EPS) fails.push(`hue:${role}`);
+    if (r.sat && Math.abs(x[1] - m[1]) > r.sat[role] + EPS) {
+      if (x[1] < m[1] && Math.abs(x[1] - (gen.techSCap(x[0], x[2]) - 0.01)) <= EPS) excused = true;
       else fails.push(`sat:${role}`);
     }
     const dl = Math.abs(x[2] - m[2]);
-    if (dl < r.light[role][0] - LT || dl > r.light[role][1] + LT) fails.push(`light:${role}`);
+    if (dl < r.light[role][0] - EPS || dl > r.light[role][1] + EPS) fails.push(`light:${role}`);
   }
   if (!keepAccent) {
-    if (r.hueGap && chromaOf(c.sub) >= CMIN && chromaOf(c.accent) >= CMIN && hueDiff(c.sub[0], c.accent[0]) < r.hueGap - hueTol(c.sub, c.accent)) fails.push('hueGap');
-    if (r.lightGap && Math.abs(c.sub[2] - c.accent[2]) < r.lightGap - LT) fails.push('lightGap');
+    if (r.hueGap && hueDiff(c.sub[0], c.accent[0]) < r.hueGap - EPS) fails.push('hueGap');
+    if (r.lightGap && Math.abs(c.sub[2] - c.accent[2]) < r.lightGap - EPS) fails.push('lightGap');
   }
   if (excused && fails.length === 0) exc[t.key] = (exc[t.key] || 0) + 1;
   return fails;
@@ -217,15 +212,14 @@ run(() => {
 run(() => {
   const bad = { B2: [], B3: [], B4: [], B5: [], B7: [], B8: [] };
   const n = { B2: 0, B3: 0, B4: 0, B5: 0, B7: 0, B8: 0 };
-  const lowChroma = {};
-  for (const t of TECHS) {
+  for (const t of TECHS139) {
     const want = t.variants.map(v => `${t.name}・${v.label}`);
     for (const o of Object.keys(OPTIONS)) for (const w of WORDS) {
       const base = plain[`${o}|${w}`] || gen9(w, OPTIONS[o]);
-      const got = gen9(w, OPTIONS[o], { technique: t.key });
+      const got = gen9(w, OPTIONS[o], { technique: t.key, raw: true });
       const keep = KEEP_ACCENT.includes(o);
       if (o !== 'same') {
-        const withSame = gen9(w, OPTIONS[o], { technique: t.key, sameHue: true });
+        const withSame = gen9(w, OPTIONS[o], { technique: t.key, sameHue: true, raw: true });
         n.B4++;
         if (JSON.stringify(withSame) !== JSON.stringify(got)) bad.B4.push(`${t.key}/${o}/${w}`);
       }
@@ -235,7 +229,6 @@ run(() => {
         n.B8++;
         if (p.scheme !== want[i]) bad.B8.push(`${tag}: ${p.scheme}`);
         n.B2++;
-        if (chromaOf(hslOf(p.main)) < CMIN) lowChroma[t.key] = (lowChroma[t.key] || 0) + 1;
         const f = ruleFails(t, p, keep);
         if (f.length) bad.B2.push(`${tag}: ${f.join(',')} ${p.main}/${p.sub}/${p.accent}`);
         n.B3++;
@@ -252,9 +245,8 @@ run(() => {
       }));
     }
   }
-  const excTxt = TECHS.map(t => `${t.key} ${exc[t.key] || 0}`).join(' / ');
-  const lowTxt = TECHS.map(t => `${t.key} ${lowChroma[t.key] || 0}`).join(' / ');
-  check(`B2 定義を満たす（${n.B2}案。彩度の例外: ${excTxt}。メインが灰色に近く色相を見ない案: ${lowTxt}）`,
+  const excTxt = TECHS139.map(t => `${t.key} ${exc[t.key] || 0}`).join(' / ');
+  check(`B2 定義を満たす（生の HSL・許容差 1e-9。${n.B2}案。彩度の例外: ${excTxt}）`,
     n.B2 > 0 && bad.B2.length === 0, bad.B2.slice(0, 5).join('\n       '));
   check(`B3 蛍光なし（物差し・OKLCH C>=0.20 かつ L>=0.65。${n.B3}案）`, n.B3 > 0 && bad.B3.length === 0, bad.B3.slice(0, 5).join(' '));
   check(`B4 同系色は効かない（技法＋同系色＝技法だけ。${n.B4}組×9シード）`, n.B4 > 0 && bad.B4.length === 0, bad.B4.slice(0, 5).join(' '));
@@ -269,7 +261,7 @@ run(() => {
   let n = 0;
   for (const key of FAMS) for (const w of WORDS) {
     const base = gen9(w, {}, { accentfam: key });
-    for (const t of TECHS) {
+    for (const t of TECHS139) {
       const got = gen9(w, {}, { accentfam: key, technique: t.key });
       got.forEach((pals, si) => pals.forEach((p, i) => {
         n++;
@@ -277,7 +269,7 @@ run(() => {
       }));
     }
   }
-  check(`B6 アクセントの傾向が勝つ（${n}案のアクセントが技法なしと一致）`, n === 14 * TECHS.length * WORDS.length * 9 * 3 && bad.length === 0, bad.slice(0, 5).join(' '));
+  check(`B6 アクセントの傾向が勝つ（${n}案のアクセントが技法なしと一致）`, n === 14 * TECHS139.length * WORDS.length * 9 * 3 && bad.length === 0, bad.slice(0, 5).join(' '));
 });
 
 // ---- B9 金属 ----------------------------------------------------------------
@@ -286,10 +278,10 @@ run(() => {
                   ['silver', 'cool'], ['silver', 'warm'], ['silver', 'gunmetal']];
   const bad = [];
   let n = 0;
-  for (const t of TECHS) {
+  for (const t of TECHS139) {
     const want = t.variants.map(v => `${t.name}・${v.label}`);
     for (const [colorfam, mv] of METAL6) for (const w of WORDS) {
-      gen9(w, { colorfam, mv }, { technique: t.key }).forEach((pals, si) => pals.forEach((p, i) => {
+      gen9(w, { colorfam, mv }, { technique: t.key, raw: true }).forEach((pals, si) => pals.forEach((p, i) => {
         n++;
         const tag = `${t.key}/${colorfam}-${mv}/${w}/s${SEEDS9[si]}/${i + 1}`;
         if (p.scheme !== want[i]) bad.push(`${tag}: 案名 ${p.scheme}`);
@@ -300,7 +292,7 @@ run(() => {
       }));
     }
   }
-  check(`B9 金属メイン: 案名・定義・蛍光なし（${n}案）`, n === TECHS.length * 6 * WORDS.length * 9 * 3 && bad.length === 0, bad.slice(0, 5).join(' '));
+  check(`B9 金属メイン: 案名・定義・蛍光なし（${n}案）`, n === TECHS139.length * 6 * WORDS.length * 9 * 3 && bad.length === 0, bad.slice(0, 5).join(' '));
 });
 
 // ---- B10 明るい案を混ぜる語 --------------------------------------------------
@@ -309,8 +301,8 @@ run(() => {
   const words = Object.values(kw).flatMap(cat => Object.keys(cat).filter(w => cat[w].lightBgs));
   const bad = [];
   let n = 0;
-  for (const t of TECHS) for (const word of words) for (let seed = 1; seed <= 32; seed++) for (const colorfam of [undefined, 'gold', 'silver']) {
-    gen.generate({ labels: [word], seed, colorfam, technique: t.key }).forEach((p, i) => {
+  for (const t of TECHS139) for (const word of words) for (let seed = 1; seed <= 32; seed++) for (const colorfam of [undefined, 'gold', 'silver']) {
+    gen.generate({ labels: [word], seed, colorfam, technique: t.key, raw: true }).forEach((p, i) => {
       n++;
       const tag = `${t.key}/${word}/s${seed}/${colorfam || '-'}/${i + 1}`;
       const f = ruleFails(t, p, false);
@@ -323,14 +315,14 @@ run(() => {
 });
 
 // ---- B12 暗い・明るい＋高コントラスト（tester 差し戻し 1 の回帰）-------------------
-// 明るさ ±100 × コントラスト +50・+100 × 表示モード3種 × 語44 × シード（初期・1〜9）× 全技法で B2・B3
+// 明るさ ±100 × コントラスト +50・+100 × 表示モード3種 × 語44 × シード（初期・1〜9）× 4技法で B2・B3
 run(() => {
   const SEEDS10 = [gen.initialSeed].concat(Array.from({ length: 9 }, (_, i) => i + 1));
   const bad = [];
   let n = 0;
-  for (const t of TECHS) for (const light of [-100, 100]) for (const contrast of [50, 100]) for (const disp of ['auto', 'dark', 'light']) {
+  for (const t of TECHS139) for (const light of [-100, 100]) for (const contrast of [50, 100]) for (const disp of ['auto', 'dark', 'light']) {
     for (const w of WORDS) for (const seed of SEEDS10) {
-      gen.generate({ labels: w === NO_WORD ? [] : [w], seed, disp, sliders: { light, contrast }, technique: t.key }).forEach((p, i) => {
+      gen.generate({ labels: w === NO_WORD ? [] : [w], seed, disp, sliders: { light, contrast }, technique: t.key, raw: true }).forEach((p, i) => {
         n++;
         const tag = `${t.key}/明るさ${light}/コントラスト${contrast}/${disp}/${w}/s${seed}/${i + 1}`;
         const f = ruleFails(t, p, false);
@@ -340,12 +332,12 @@ run(() => {
       });
     }
   }
-  check(`B12 暗い・明るい＋高コントラスト: 定義・蛍光なし（${n}案）`, n === TECHS.length * 2 * 2 * 3 * WORDS.length * 10 * 3 && bad.length === 0,
+  check(`B12 暗い・明るい＋高コントラスト: 定義・蛍光なし（${n}案）`, n === TECHS139.length * 2 * 2 * 3 * WORDS.length * 10 * 3 && bad.length === 0,
     bad.slice(0, 5).join('\n       '));
 });
 
 // ---- B13 基準カラーの明度の総当たり（tester 差し戻し 1 の回帰）---------------------
-// 基準カラー（色相5 × 彩度3 × 明度 0〜1 を41段）× コントラスト5段 × 表示モード3種 × シード1〜3 × 全技法で B2・B3
+// 基準カラー（色相5 × 彩度3 × 明度 0〜1 を41段）× コントラスト5段 × 表示モード3種 × シード1〜3 × 4技法で B2・B3
 run(() => {
   const hex = (h, s, l) => {
     const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
@@ -354,10 +346,10 @@ run(() => {
   };
   const bad = [];
   let n = 0;
-  for (const t of TECHS) for (let i = 0; i <= 40; i++) for (const h of [0, 60, 120, 200, 280]) for (const s of [0, 0.3, 0.9]) {
+  for (const t of TECHS139) for (let i = 0; i <= 40; i++) for (const h of [0, 60, 120, 200, 280]) for (const s of [0, 0.3, 0.9]) {
     const baseHex = hex(h, s, i / 40);
     for (const contrast of [-100, -50, 0, 50, 100]) for (const disp of ['auto', 'dark', 'light']) for (let seed = 1; seed <= 3; seed++) {
-      gen.generate({ labels: [], seed, disp, baseHex, sliders: { contrast }, technique: t.key }).forEach((p, k) => {
+      gen.generate({ labels: [], seed, disp, baseHex, sliders: { contrast }, technique: t.key, raw: true }).forEach((p, k) => {
         n++;
         const tag = `${t.key}/${baseHex}/コントラスト${contrast}/${disp}/s${seed}/${k + 1}`;
         const f = ruleFails(t, p, false);
@@ -367,7 +359,7 @@ run(() => {
       });
     }
   }
-  check(`B13 基準カラーの明度の総当たり: 定義・蛍光なし（${n}案）`, n === TECHS.length * 41 * 5 * 3 * 5 * 3 * 3 * 3 && bad.length === 0,
+  check(`B13 基準カラーの明度の総当たり: 定義・蛍光なし（${n}案）`, n === TECHS139.length * 41 * 5 * 3 * 5 * 3 * 3 * 3 && bad.length === 0,
     bad.slice(0, 5).join('\n       '));
 });
 

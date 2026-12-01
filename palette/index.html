@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ムードカラー ジェネレーター v1.5</title>
+<title>ムードカラー ジェネレーター v1.6</title>
 <style>
   :root {
     --bg: #f6f7f9;
@@ -396,7 +396,7 @@
 </head>
 <body>
 <header>
-  <h1>ムードカラー ジェネレーター <small>v1.5</small></h1>
+  <h1>ムードカラー ジェネレーター <small>v1.6</small></h1>
   <p>言葉と割合から、メイン / サブ / アクセント / 背景の配色を3案つくります</p>
 </header>
 
@@ -1194,6 +1194,12 @@ function accentFamOf(t, rng3, bgHex) {
      hue: メインからの色相差の範囲 [下限, 上限]（度）／hueGap: サブとアクセントの色相差の下限
      sat: メインからの彩度差の上限（null は制限なし）
      light: メインからの明度差の範囲 [下限, 上限]／lightGap: サブとアクセントの明度差の下限
+     bgRel（任意・KLK-144）: 背景との関係を使う技法。あると fitTechniqueBg で丸める。
+       white: 明るい背景を白に近い背景にする／contrast: 背景とのコントラスト比の下限（main・sub・accent。0 は制限なし）
+       order: 背景→サブ→メイン→アクセントの明度の段差の下限（0 は使わない）
+       toward: サブを背景の側、アクセントを背景と反対の側に置く／satMin: サブ・アクセントの彩度の下限
+       swatch: 見本の帯（'gradient' 明度順のグラデーション／'split' 背景とメインの2分割／'' なし）
+     bgRel のある行の light は「メインとの明度差の範囲」で、メインの明度は fitTechniqueBg が決め直した後の値。
    値はすべて HSL（0〜1・度）。 */
 const TECHNIQUES = [
   { key: 'camaieu', name: 'カマイユ', alias: '', note: '色相もトーンも近い、ほぼ1色に見える配色', hJit: 3,
@@ -1220,6 +1226,27 @@ const TECHNIQUES = [
                 { label: '淡いサブ',   sh: 0, ss: -0.40, sl:  0.33, ah: 180, as:  0.10, al: -0.10 } ],
     rule: { hue: { sub: [0, 8], accent: [168, 180] }, hueGap: 0, sat: null,
             light: { sub: [0.15, 0.45], accent: [0, 1] }, lightGap: 0 } },
+  { key: 'tricolore', name: 'トリコロール', alias: '', note: '互いに離れた色相の3色に、白に近い背景を合わせた配色', hJit: 5,
+    variants: [ { label: '均等', sh: 120, ss: 0.05, sl: -0.05, ah: -120, as: 0.10, al:  0.08 },
+                { label: '寄せ', sh: 105, ss: 0.00, sl:  0.10, ah: -105, as: 0.10, al: -0.10 },
+                { label: '広げ', sh: 128, ss: 0.10, sl: -0.12, ah: -128, as: 0.05, al:  0.05 } ],
+    rule: { hue: { sub: [100, 130], accent: [100, 130] }, hueGap: 90, sat: null,
+            light: { sub: [0, 0.90], accent: [0, 0.90] }, lightGap: 0,
+            bgRel: { white: true, contrast: { main: 3, sub: 3, accent: 3 }, order: 0, toward: false, satMin: 0.40, swatch: '' } } },
+  { key: 'bicolor', name: 'バイカラー', alias: '', note: 'メインと背景の2色を、明暗の差を大きくして主役にした配色', hJit: 4,
+    variants: [ { label: '濃淡',       sh: 0, ss: -0.15, sl: 0.18, ah: 0, as:  0.05, al: 0.20 },
+                { label: '無彩色サブ', sh: 0, ss: -1,    sl: 0.15, ah: 0, as:  0.05, al: 0.20 },
+                { label: '無彩色アクセント', sh: 0, ss: -0.15, sl: 0.18, ah: 0, as: -1, al: 0.25 } ],
+    rule: { hue: { sub: [0, 8], accent: [0, 8] }, hueGap: 0, sat: null,
+            light: { sub: [0.10, 0.30], accent: [0.10, 0.35] }, lightGap: 0,
+            bgRel: { white: false, contrast: { main: 4.5, sub: 0, accent: 0 }, order: 0, toward: true, satMin: 0, swatch: 'split' } } },
+  { key: 'ombre', name: 'オンブレ', alias: '', note: '1つの色相のまま、背景からアクセントへ明度を段階的に変えた配色', hJit: 3,
+    variants: [ { label: '均等', sh: 0, ss: -0.15, sl: 0.18, ah: 0, as: 0.05, al: 0.15 },
+                { label: '浅い', sh: 0, ss: -0.10, sl: 0.12, ah: 0, as: 0.00, al: 0.10 },
+                { label: '深い', sh: 0, ss: -0.20, sl: 0.30, ah: 0, as: 0.10, al: 0.25 } ],
+    rule: { hue: { sub: [0, 5], accent: [0, 5] }, hueGap: 0, sat: null,
+            light: { sub: [0.10, 0.45], accent: [0.10, 0.30] }, lightGap: 0,
+            bgRel: { white: false, contrast: { main: 0, sub: 0, accent: 0 }, order: 0.10, toward: true, satMin: 0, swatch: 'gradient' } } },
 ];
 const T_LMIN = 0.05, T_LMAX = 0.95;
 // サブ・アクセントの彩度の上限（蛍光に見える色を出さないため）。明度の帯（0.05 刻み）と色相の帯（30° 刻み）の
@@ -1233,7 +1260,9 @@ function techniqueColors(t, v, H, S, L, rng4) {
            accent: [wrap(H + v.ah + jit(rng4, t.hJit)), clamp(S + v.as, 0, 1), L + v.al] };
 }
 // 最終段: メインを基準に、サブ・アクセントを rule の範囲へ丸める（keepAccent のときアクセントは触らない）
-function fitTechnique(c, rule, keepAccent) {
+// bgc・band は背景を使う技法（KLK-144）だけが使う
+function fitTechnique(c, rule, keepAccent, bgc, band) {
+  if (rule.bgRel) return fitTechniqueBg(c, rule, keepAccent, bgc, band);   // KLK-144: 背景を使う技法
   const [mh, ms, ml] = c.main;
   const sd = (h, base) => ((h - base + 540) % 360) - 180;
   const fit = (col, role) => {
@@ -1264,11 +1293,100 @@ function fitTechnique(c, rule, keepAccent) {
                    clamp(ml - sgS * Math.max(llo, da), T_LMIN, T_LMAX),
                    ml + sgS * clamp(da, llo, ds - rule.lightGap)];
     const La = cands.find(ok);
+    if (La === undefined) techStats.fallback++;   // KLK-144: フォールバックを数える（出力は変えない）
     accent = [accent[0], accent[1], La !== undefined ? La : cands[1]];
   }
   // 上限から 0.01 下げる（HEX に丸めたときの誤差で境界を越えないように）
   const cap = (col) => [col[0], Math.min(col[1], techSCap(col[0], col[2]) - 0.01), col[2]];
   return { main: c.main, sub: cap(sub), accent: keepAccent ? accent : cap(accent) };
+}
+// KLK-144: 技法の丸めで、定義を満たせず最も近い値で止めた回数（テスト用。出力には影響しない）
+const techStats = { fallback: 0 };
+// 区間の集合 ivs（[下限, 上限] の配列）の中で x に最も近い値（空なら null）
+function nearestIn(ivs, x) {
+  let best = null;
+  ivs.forEach(([lo, hi]) => { if (lo > hi + 1e-12) return; const y = clamp(x, lo, hi);
+    if (best === null || Math.abs(y - x) < Math.abs(best - x) - 1e-12) best = y; });
+  return best;
+}
+// 区間の集合どうしの共通部分
+function cutIvs(a, b) {
+  const out = [];
+  a.forEach(([l1, h1]) => b.forEach(([l2, h2]) => { const lo = Math.max(l1, l2), hi = Math.min(h1, h2); if (lo <= hi + 1e-12) out.push([lo, hi]); }));
+  return out;
+}
+// メインの明度 m から lo〜hi 離れた明度の区間
+const ringIvs = (m, lo, hi) => [[m - hi, m - lo], [m + lo, m + hi]];
+// 背景とのコントラスト比が k 以上になる明度の区間（色相・彩度を固定すると HEX の輝度は明度に対して単調）
+function crIvs(h, s, bgHex, k) {
+  if (!k) return [[-1, 2]];
+  const yb = wcagLum(bgHex), lum = l => wcagLum(hslToHex(h, s, l));
+  const yLo = (yb + 0.05) / k - 0.05, yHi = k * (yb + 0.05) - 0.05, out = [];
+  if (lum(0) <= yLo) { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (lum(m) <= yLo) lo = m; else hi = m; } out.push([-1, lo]); }
+  if (lum(1) >= yHi) { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (lum(m) >= yHi) hi = m; else lo = m; } out.push([hi, 2]); }
+  return out;
+}
+// 背景を使う技法の最終段: メインの明度を定義の範囲へ寄せ、サブ・アクセントを背景との関係も含めて丸める
+function fitTechniqueBg(c, rule, keepAccent, bgc, band) {
+  const R2 = rule.bgRel, g = bgc[2], step = R2.order, bgHex = hslToHex(...bgc);
+  const base = [[T_LMIN, T_LMAX]];
+  let [mh, ms, ml] = c.main;
+  let mIv = cutIvs(base, crIvs(mh, ms, bgHex, R2.contrast.main));
+  if (step) mIv = cutIvs(mIv, [[T_LMIN + step, g - 2 * step], [g + 2 * step, T_LMAX - step]]);
+  let nm = nearestIn(band ? cutIvs(mIv, [band]) : mIv, ml);
+  if (nm === null) {   // 例外 E1〜E3: 定義に最も近い値（金属は帯の中）で止める
+    techStats.fallback++;
+    const t0 = nearestIn(mIv, ml);
+    nm = band ? clamp(t0 === null ? ml : t0, band[0], band[1]) : (t0 === null ? ml : t0);
+  }
+  ml = nm;
+  const down = g > ml;   // メインは背景より暗い
+  const sd = (h, base) => ((h - base + 540) % 360) - 180;
+  const fitH = (col, role) => { const d = sd(col[0], mh), [hlo, hhi] = rule.hue[role];
+    return wrap(mh + (d < 0 ? -1 : 1) * clamp(Math.abs(d), hlo, hhi)); };
+  const fitL = (H, S, col, role) => {
+    const [llo, lhi] = rule.light[role];
+    let iv = cutIvs(cutIvs(base, ringIvs(ml, llo, lhi)), crIvs(H, S, bgHex, R2.contrast[role]));
+    let target = col[2];
+    if (R2.toward) target = ml + (role === 'sub' ? (down ? 1 : -1) : (down ? -1 : 1)) * Math.abs(col[2] - ml);
+    if (step) iv = cutIvs(iv, role === 'sub' ? [[Math.min(g, ml) + step, Math.max(g, ml) - step]]
+                                             : (down ? [[-1, ml - step]] : [[ml + step, 2]]));
+    let L = nearestIn(iv, target);
+    if (L === null) { techStats.fallback++; L = clamp(target, T_LMIN, T_LMAX); }
+    return L;
+  };
+  // 彩度: 下限 satMin。背景とのコントラストを持つ役割は、明度を決める前に色相の帯の上限で頭打ち
+  const satOf = (H, col, role) => { let S = Math.max(col[1], R2.satMin || 0);
+    if (R2.contrast[role]) S = Math.min(S, T_SCAP_H[Math.floor(wrap(H) / 30) % 12] - 0.01); return clamp(S, 0, 1); };
+  const one = (col, role, Hfix) => { const H = Hfix === undefined ? fitH(col, role) : Hfix, S = satOf(H, col, role);
+    return [H, S, fitL(H, S, col, role)]; };
+  const sub = one(c.sub, 'sub');
+  let accent = null;
+  if (!keepAccent) {
+    let aH = fitH(c.accent, 'accent');
+    if (rule.hueGap && Math.abs(sd(aH, sub[0])) < rule.hueGap) {   // サブと同じ側ならメインの反対側へ
+      const ds = sd(sub[0], mh), da = Math.abs(sd(aH, mh));
+      aH = wrap(mh - (ds < 0 ? -1 : 1) * Math.max(rule.hue.accent[0], da));
+    }
+    accent = one(c.accent, 'accent', aH);
+  }
+  const cap = (col) => [col[0], Math.min(col[1], techSCap(col[0], col[2]) - 0.01), col[2]];
+  return { main: [mh, ms, ml], sub: cap(sub), accent: keepAccent ? c.accent : cap(accent) };
+}
+// KLK-144: 技法が背景を決める場合（トリコロールの白・金属のメインで帯の中ではコントラストが取れないときの暗い背景）
+function techniqueBg(b, bgc, lightBg) {
+  const r = b.technique.rule.bgRel;
+  if (!r || b.bgOverride) return bgc;
+  let out = bgc;
+  if (r.white && out[2] >= 0.40) out = lightBg('neutral');
+  if (r.contrast.main && b.metallic && b.disp !== 'light' && out[2] >= 0.40) {
+    // メインの色相・彩度は clampMetalBand の結果と同じ値になる（技法の経路では後段がメインの色相・彩度を変えない）
+    const v = b.metallic.variant, band = v.band, s = clamp(b.S, band.s[0], band.s[1]);
+    const h = wrap(v.h + clamp(((b.H - v.h + 540) % 360) - 180, -band.hTol, band.hTol));
+    if (!cutIvs(crIvs(h, s, hslToHex(...out), r.contrast.main), [band.l]).length)
+      out = [b.H, clamp(b.S * 0.45, 0, 0.10), 0.13];   // metalAutoDark の暗い背景と同じ式
+  }
+  return out;
 }
 
 /* ===== 3パターン生成 ====================================================
@@ -1330,6 +1448,7 @@ function makePatterns(b, seed) {
     picks = pool.slice(0, 3);
   }
   const modes = ['neutral', 'tint', 'soft'];
+  const sw = b.technique && b.technique.rule.bgRel ? b.technique.rule.bgRel.swatch : '';   // KLK-144: 見本の帯（表示だけ）
   return picks.map((sc, i) => {
     let c = sc.make(H, S, L, rng);
     let note = sc.note;
@@ -1344,6 +1463,7 @@ function makePatterns(b, seed) {
     if (fixedAccent) c.accent = [b.accentOverride.h, b.accentOverride.s, b.accentOverride.l];
     const lightSlot = i >= lightFrom;               // KLK-140 改善ループ2: 暗い言葉の3案に混ぜる明るい案
     let bgc = lightSlot ? lightBg(modes[i]) : bg(modes[i]);
+    if (b.technique) bgc = techniqueBg(b, bgc, lightBg);   // KLK-144: トリコロールの白い背景・金属の暗い背景
     // KLK-140: 言葉ごとの味付け。利用者の明示指定（アクセント固定・同系色・金属）があれば適用しない
     if (!b.metallic && !fixedAccent && !sameHue && !b.technique) {
       if (hints.elegantBeige && i === 2 && !b.bgOverride && b.disp !== 'dark' && bgc[2] >= 0.40) {
@@ -1384,11 +1504,14 @@ function makePatterns(b, seed) {
     // metallic: 後段のどの変換が S/L を動かしても main は必ず金属帯内で確定する（最終段クランプ）
     if (b.metallic) {
       c.main = clampMetalBand(c.main, b.metallic.variant, bgc[2] < 0.45);
-      if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam);   // KLK-139
-      return { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, metal: true };
+      if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam, bgc,
+        bgc[2] < 0.45 ? b.metallic.variant.band.lDark : b.metallic.variant.band.l);   // KLK-139・KLK-144
+      return sw ? { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, metal: true, swatch: sw }
+                : { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, metal: true };
     }
-    if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam);   // KLK-139: 最終段
-    return { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc };
+    if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam, bgc, null);   // KLK-139: 最終段
+    return sw ? { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, swatch: sw }
+              : { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc };
   });
 }
 
@@ -1427,6 +1550,13 @@ function updateSummaries() {
   if (tech && same) techNotes.push('技法を選んでいるため、「同系色でまとめる」は効きません（技法が優先）。');
   if (tech && (document.getElementById('useAccent').checked || accName))
     techNotes.push('アクセントは「アクセント固定」または「アクセントカラーの傾向」の色が優先され、技法はメイン・サブに効きます。');
+  if (tech && tech.rule.bgRel) {   // KLK-144
+    techNotes.push(tech.rule.bgRel.white
+      ? 'この技法は背景との明暗で決まるため、メインの明るさを調整し、明るい背景は白に近い色にします。'
+      : 'この技法は背景との明暗で決まるため、メインの明るさを調整します。');
+    if (document.getElementById('useBg').checked)
+      techNotes.push('背景カラーを指定しているため、技法の明暗の条件を満たせない場合があります。');
+  }
   const techNote = document.getElementById('techNote');
   techNote.textContent = techNotes.join(' ');
   techNote.hidden = techNotes.length === 0;
@@ -1609,6 +1739,13 @@ function paintOutput() {
         <span class="role">${ROLE_NAMES[i]}</span>
         <span class="hex">${hex.toUpperCase()}</span>
       </div>`).join('');
+    // KLK-144: 技法の見本の帯（表示だけ。出力・コピー・受け渡しの HEX は4色の単色のまま）
+    const stripStyle = 'height:14px;border-radius:6px;margin:6px 0 2px;border:1px solid rgba(0,0,0,.12)';
+    const techStrip = p.swatch === 'gradient'
+      ? `<div class="tech-strip" style="${stripStyle};background:linear-gradient(90deg, ${bgc}, ${sub}, ${main}, ${accent})" title="オンブレの見本（背景→サブ→メイン→アクセント）。表示だけで、出力は4色の単色です"></div>`
+      : p.swatch === 'split'
+      ? `<div class="tech-strip" style="${stripStyle};background:linear-gradient(90deg, ${bgc} 50%, ${main} 50%)" title="バイカラーの見本（背景とメインの2色）"></div>`
+      : '';
     // 70:25:5 の面積比バー（実務の目安: ベース70% / メイン25% / アクセント5%）
     const ratioBar = `
       <div class="ratio-bar" title="配色の面積比の目安: ベース(背景)70% / メイン25% / アクセント5%">
@@ -1654,6 +1791,7 @@ function paintOutput() {
       <div class="pattern">
         <div class="pattern-head"><b>${p.name}</b><small>${p.note}</small><button type="button" class="css-copy" data-p="${pi}">${copyLabel}</button><button type="button" class="send-gen" data-p="${pi}" title="モック生成画面（生成設定）の配色欄へこの案を入れます">モック生成画面へ送る</button></div>
         <div class="swatches">${swatches}</div>
+        ${techStrip}
         ${ratioBar}
         ${mock}
         ${contrastRow}

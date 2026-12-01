@@ -15,6 +15,7 @@
  *   D6 URL不正値: 不正/欠損パラメータで例外を投げず fail-safe に復元する
  *   （KLK-142）D5 の往復にアクセントカラーの傾向（accentfam）を足し、D5c で ac キーの単独・不正値を見る
  *   （KLK-139）D5 の往復に配色の技法（technique）を足し、D5d で tq キーの単独・不正値を見る
+ *   （KLK-144）D5e で背景を使う技法（tq=ombre の単独復元・bicolor の URL 書き出し）を見る
  *
  * 実行: node tests/site/smoke_klk004.node.js
  * 終了コード: 0=全PASS / 1=FAILあり / 2=ハーネス異常
@@ -342,6 +343,19 @@ check('D5d 配色の技法（tq）: 単独で URL に載り、不正値は無視
   const b = computeBase();
   assert(b.technique && b.technique.key === 'dyad' && b.hasInput, 'tq=dyad が computeBase に反映されない');
   makePatterns(b, seed);
+});
+
+check('D5e 背景を使う技法（KLK-144）: tq=ombre 単独で復元し、bicolor が URL に載る', () => {
+  resetState();
+  location.search = '?tq=ombre';
+  assert(restoreFromURL() === true, '?tq=ombre 単独で false');
+  const b = computeBase();
+  assert(b.technique && b.technique.key === 'ombre' && b.hasInput, 'tq=ombre が computeBase に反映されない');
+  makePatterns(b, seed);
+  resetState();
+  setRadio('technique', 'bicolor');
+  syncURL(true);
+  assert(__lastURL && /[?&]tq=bicolor(&|$)/.test(__lastURL), 'URL に tq=bicolor が無い: ' + __lastURL);
 });
 
 // ===== D6: URL不正値・欠損値の fail-safe =====

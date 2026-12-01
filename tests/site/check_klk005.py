@@ -200,13 +200,13 @@ check(
 # ===========================================================================
 # S9 版数
 # ===========================================================================
-title_ok = bool(re.search(r"<title>[^<]*v1\.5[^<]*</title>", HTML))
-h1_ok = bool(re.search(r"<h1>[^<]*<small>v1\.5</small>", HTML))
-no_old = all(v not in HTML for v in ("v1.4", "v1.3", "v1.2", "v1.1", "v1.0"))
+title_ok = bool(re.search(r"<title>[^<]*v1\.6[^<]*</title>", HTML))
+h1_ok = bool(re.search(r"<h1>[^<]*<small>v1\.6</small>", HTML))
+no_old = all(v not in HTML for v in ("v1.5", "v1.4", "v1.3", "v1.2", "v1.1", "v1.0"))
 check(
-    "S9 版数 (<title>にv1.5, <h1> small が v1.5, ファイル内に v1.4/v1.3/v1.2/v1.1/v1.0 が残存しない)",
+    "S9 版数 (<title>にv1.6, <h1> small が v1.6, ファイル内に v1.5/v1.4/v1.3/v1.2/v1.1/v1.0 が残存しない)",
     title_ok and h1_ok and no_old,
-    f"title v1.5={title_ok}, h1 small v1.5={h1_ok}, v1.4/v1.3/v1.2/v1.1/v1.0残存なし={no_old}",
+    f"title v1.6={title_ok}, h1 small v1.6={h1_ok}, v1.5/v1.4/v1.3/v1.2/v1.1/v1.0残存なし={no_old}",
 )
 
 # ===========================================================================
