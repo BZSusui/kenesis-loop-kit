@@ -26,6 +26,10 @@
  *       例外の案でもメインは金属の帯の中
  *   C12 KLK-139 の4技法でフォールバック 0: smoke_klk139 B2・B9・B10・B12・B13 と同じ入力で techStats().fallback が増えない
  *   C13 表の形: bgRel を持つ行の white・contrast・order・toward・satMin・swatch と、hue・light・sat・hueGap・lightGap
+ *   C14 バイカラーの側（tester 差し戻し 1）: サブは背景の側・アクセントは背景と反対の側に、その側に余地があれば必ず置く。
+ *       C2〜C10 の全案に加え、再現例（語なし・ガンメタル・表示自動・シード 7919）と 金属6種×表示3種×語44×シード40 を見る
+ *   C15 メインを蛍光にしない（tester 差し戻し 1）: 技法なしで蛍光でないメインが、技法で蛍光（物差し・OKLCH の2本）にならない
+ *       （技法なしが「ベージュ＋濃い一点」の案はメインの出どころが違うので除く）
  *
  * 実行: node tests/site/smoke_klk144.node.js                 （検査）
  *       node tests/site/smoke_klk144.node.js --write-golden  （palette が v1.5 の指紋のときだけ、ゴールデンを新規に書く）
@@ -200,7 +204,7 @@ function defFails(t, p, opt, keepAccent) {
       if (hueDiff(h[role][0], m[0]) > r.hue[role][1] + EPS && h[role][1] > EPS) f.push('hue:' + role);
       if (!lightIn(role)) f.push('light:' + role);
     });
-    if ((h.sub[2] - m[2]) * (down ? 1 : -1) <= 0) f.push('side:sub');   // サブは背景の側
+    f.push(...sideFails(t, p, keepAccent));
   } else if (t.key === 'ombre') {
     roles.forEach(role => {
       if (hueDiff(h[role][0], m[0]) > r.hue[role][1] + EPS) f.push('hue:' + role);
@@ -214,6 +218,19 @@ function defFails(t, p, opt, keepAccent) {
   }
   return f;
 }
+// バイカラーの側（§4.4 ②③）: サブは背景の側、アクセントは背景と反対の側。その側に余地（明度差の下限が
+// T_LMIN〜T_LMAX に入る）があるときは必ずその側（tester 差し戻し 1）
+function sideFails(t, p, keepAccent) {
+  const h = p.hsl, m = h.main[2], down = h.bg[2] > m, f = [];
+  const want = { sub: down ? 1 : -1, accent: down ? -1 : 1 };
+  (keepAccent ? ['sub'] : ['sub', 'accent']).forEach(role => {
+    const dir = want[role], edge = m + dir * t.rule.light[role][0];
+    const room = edge >= T_LMIN - EPS && edge <= T_LMAX + EPS;
+    if (room && (h[role][2] - m) * dir <= 0) f.push('side:' + role);
+  });
+  return f;
+}
+const mainNeonNew = [];   // C15: 技法でメインが新たに蛍光になった案
 function bandFail(p, opt) {
   if (!isMetal(opt)) return false;
   const band = bandOf(opt, p.hsl.bg[2]), l = p.hsl.main[2];
@@ -228,6 +245,7 @@ function inspect(t, opt, keepAccent, tag, extraCheck) {
   const f0 = fb();
   const pals = gen.generate(Object.assign({ raw: true }, opt, { technique: t.key }));
   const dfb = fb() - f0;
+  const plainPals = gen.generate(Object.assign({}, opt));   // C15 の比較用（技法なし）
   const kind = excKind(t, opt);
   let anyDef = false;
   pals.forEach((p, i) => {
@@ -243,6 +261,9 @@ function inspect(t, opt, keepAccent, tag, extraCheck) {
     }
     const nf = neonFails(p, keepAccent);
     if (nf.length) st.neon.push(`${ptag}: ${nf.map(r => r + ' ' + p[r]).join(',')}`);
+    // 技法なしが「ベージュ＋濃い一点」の案はメインの出どころが違うので比べない（C9 と同じ）
+    const q = plainPals[i].main;
+    if (plainPals[i].scheme !== TYPE_B && !(R.isNeon(q, ruler) || isOutNeon(q)) && (R.isNeon(p.main, ruler) || isOutNeon(p.main))) mainNeonNew.push(`${ptag}: ${q}→${p.main}`);
     if (extraCheck) extraCheck(p, i);
   });
   if (dfb && !kind) st.fbOut.push(`${tag}: fallback +${dfb}`);
@@ -457,12 +478,31 @@ run(() => {
   }
 });
 
+// ---- C14 バイカラーの側（再現例と金属×表示の掃引）------------------------------
+run(() => {
+  const t = TECHS.find(x => x.key === 'bicolor');
+  const bad = [];
+  let n = 0;
+  const one = (opt, tag) => gen.generate(Object.assign({ raw: true }, opt, { technique: 'bicolor' })).forEach((p, i) => {
+    n++;
+    const f = sideFails(t, p, false);
+    if (f.length) bad.push(`${tag}/${i + 1}: ${f.join(',')} ${p.main}/${p.sub}/${p.accent}/${p.bg}`);
+  });
+  one({ labels: [], seed: 7919, colorfam: 'silver', mv: 'gunmetal' }, '再現例');
+  const M6 = [['gold', 'yellow'], ['gold', 'pink'], ['gold', 'green'], ['silver', 'cool'], ['silver', 'warm'], ['silver', 'gunmetal']];
+  const seeds40 = Array.from({ length: 40 }, (_, k) => 7900 + k);
+  for (const [colorfam, mv] of M6) for (const disp of ['auto', 'dark', 'light']) for (const w of WORDS) for (const seed of seeds40)
+    one({ labels: lab(w), seed, disp, colorfam, mv }, `${colorfam}-${mv}/${disp}/${w}/s${seed}`);
+  check(`C14 バイカラーのサブ・アクセントの側（再現例＋金属6種×表示3種×語44×シード40。${n}案）`, n > 0 && bad.length === 0, bad.slice(0, 5).join('\n       '));
+});
+
 // ---- C5 蛍光なし・C11 例外の範囲 ---------------------------------------------
 run(() => {
   const all = TECHS.map(t => stat[t.key]);
   const total = all.reduce((s, st) => s + st.n, 0);
   const neon = all.flatMap(st => st.neon);
   check(`C5 蛍光なし（物差し・OKLCH C>=0.20 かつ L>=0.65。${total}案）`, total > 0 && neon.length === 0, neon.slice(0, 5).join(' '));
+  check(`C15 技法でメインが新たに蛍光にならない（${total}案。新たに蛍光 ${mainNeonNew.length}）`, total > 0 && mainNeonNew.length === 0, mainNeonNew.slice(0, 5).join(' '));
   const excTxt = TECHS.map(t => `${t.key} E1 ${stat[t.key].exc.E1}・E2 ${stat[t.key].exc.E2}・E3 ${stat[t.key].exc.E3}`).join(' / ');
   const outFb = all.flatMap(st => st.fbOut), excBand = all.flatMap(st => st.excBand), outDef = all.flatMap(st => st.def);
   check(`C11 例外は E1〜E3 だけ（${excTxt}。例外以外の定義外 ${outDef.length}・フォールバック ${outFb.length}・例外で帯の外 ${excBand.length}）`,
@@ -502,7 +542,7 @@ run(() => {
 });
 
 console.log('='.repeat(72));
-console.log('KLK-144 配色の技法（トリコロール・バイカラー・オンブレ）動的検査（C1-C13）');
+console.log('KLK-144 配色の技法（トリコロール・バイカラー・オンブレ）動的検査（C1-C15）');
 console.log('='.repeat(72));
 for (const r of results) console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.name}${r.ok || !r.detail ? '' : '\n       ' + r.detail}`);
 const fails = results.filter(r => !r.ok).length;

@@ -1326,6 +1326,34 @@ function crIvs(h, s, bgHex, k) {
   if (lum(1) >= yHi) { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (lum(m) >= yHi) hi = m; else lo = m; } out.push([hi, 2]); }
   return out;
 }
+// 蛍光に見える色か（tester 差し戻し 1）。HSV（S・V が高く、黄〜青緑・紫〜ピンクの色相）と OKLCH（C・L が高い）の2本の線で、
+// HEX に丸めたときに線を越えないよう、どちらも少し手前（余裕）から蛍光とみなす
+function neonish(hex) {
+  const v = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255);
+  const mx = Math.max(...v), mn = Math.min(...v), d = mx - mn;
+  let h = 0;
+  if (d) { h = mx === v[0] ? 60 * (((v[1] - v[2]) / d) % 6) : mx === v[1] ? 60 * ((v[2] - v[0]) / d + 2) : 60 * ((v[0] - v[1]) / d + 4); if (h < 0) h += 360; }
+  if ((mx ? d / mx : 0) >= 0.58 && mx >= 0.88 && ((h >= 48 && h <= 202) || (h >= 278 && h <= 347))) return true;
+  const [r, g, b] = v.map(c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * q;
+  const A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * q, B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * q;
+  return L >= 0.64 && Math.sqrt(A * A + B * B) >= 0.19;
+}
+// 色相・彩度を固定したとき、蛍光にならない明度の区間（0.0025 刻みで調べる。tester 差し戻し 1）
+function safeIvs(h, s) {
+  const out = [];
+  let lo = null;
+  for (let i = 0; i <= 400; i++) {
+    const ok = !neonish(hslToHex(h, s, i / 400));
+    if (ok && lo === null) lo = i / 400;
+    if (!ok && lo !== null) { out.push([lo, (i - 1) / 400]); lo = null; }
+  }
+  if (lo !== null) out.push([lo, 1]);
+  return out;
+}
 // 背景を使う技法の最終段: メインの明度を定義の範囲へ寄せ、サブ・アクセントを背景との関係も含めて丸める
 function fitTechniqueBg(c, rule, keepAccent, bgc, band) {
   const R2 = rule.bgRel, g = bgc[2], step = R2.order, bgHex = hslToHex(...bgc);
@@ -1339,6 +1367,17 @@ function fitTechniqueBg(c, rule, keepAccent, bgc, band) {
     const t0 = nearestIn(mIv, ml);
     nm = band ? clamp(t0 === null ? ml : t0, band[0], band[1]) : (t0 === null ? ml : t0);
   }
+  // メインを動かすとき（または技法が背景を替えたことでメインが蛍光寄りになったとき）は、蛍光にならない明度だけを使う
+  // （tester 差し戻し 1。技法と関係なく元から蛍光のメインは対象外で、元のまま）
+  if (nm !== ml || (bgc.byTech && neonish(hslToHex(mh, ms, ml)))) {
+    const safe = safeIvs(mh, ms);
+    let ns = nearestIn(cutIvs(band ? cutIvs(mIv, [band]) : mIv, safe), ml);
+    if (ns === null) {   // 定義と蛍光なしを両立できない: 蛍光なしを優先し、定義に最も近い値で止める
+      techStats.fallback++;
+      ns = nearestIn(cutIvs(band ? [band] : [[T_LMIN, T_LMAX]], safe), nm);
+    }
+    if (ns !== null) nm = ns;
+  }
   ml = nm;
   const down = g > ml;   // メインは背景より暗い
   const sd = (h, base) => ((h - base + 540) % 360) - 180;
@@ -1348,7 +1387,12 @@ function fitTechniqueBg(c, rule, keepAccent, bgc, band) {
     const [llo, lhi] = rule.light[role];
     let iv = cutIvs(cutIvs(base, ringIvs(ml, llo, lhi)), crIvs(H, S, bgHex, R2.contrast[role]));
     let target = col[2];
-    if (R2.toward) target = ml + (role === 'sub' ? (down ? 1 : -1) : (down ? -1 : 1)) * Math.abs(col[2] - ml);
+    if (R2.toward) {
+      const dir = role === 'sub' ? (down ? 1 : -1) : (down ? -1 : 1);
+      target = ml + dir * Math.abs(col[2] - ml);
+      // 同点（元の明度がメインと同じ）のときは置きたい側を選ぶ: その側の区間を先に並べる（tester 差し戻し 1）
+      iv = iv.filter(([lo, hi]) => (lo + hi) / 2 * dir > ml * dir).concat(iv.filter(([lo, hi]) => !((lo + hi) / 2 * dir > ml * dir)));
+    }
     if (step) iv = cutIvs(iv, role === 'sub' ? [[Math.min(g, ml) + step, Math.max(g, ml) - step]]
                                              : (down ? [[-1, ml - step]] : [[ml + step, 2]]));
     let L = nearestIn(iv, target);
@@ -1386,6 +1430,7 @@ function techniqueBg(b, bgc, lightBg) {
     if (!cutIvs(crIvs(h, s, hslToHex(...out), r.contrast.main), [band.l]).length)
       out = [b.H, clamp(b.S * 0.45, 0, 0.10), 0.13];   // metalAutoDark の暗い背景と同じ式
   }
+  if (out.some((v, i) => v !== bgc[i])) out.byTech = true;   // 技法が背景を替えた印（fitTechniqueBg がメインの蛍光を避けるときに見る。tester 差し戻し 1）
   return out;
 }
 
