@@ -25,6 +25,7 @@
  *   C9  傾向・固定: 傾向14色 × 4系統 × 語44 × シード9 で、アクセントの色相が系統なしと一致し S・L が範囲の中。
  *       fixed で全案のアクセントが #e8590c
  *   C10 表の形（全行。KLK-146 で9行: range.h は null か [lo, hi]。h を持つ行の dot は自分の範囲の中）
+ *       KLK-147 で10行・h を持つ行は s が必要（KLK-146 レビュー L4）・bgExempt は「無い」か true
  *   C11 案名・注記: 案名が系統なしと同じ。案の注記が「系統なしの注記＋（色の系統: {name}）」
  *   C12 3案が別の配色: C2 の入力で、3案の4色（HEX）の組がすべて互いに違う
  *   C13 背景と潰れない（tester 差し戻し 1）: 全入力で、除外でない3色が背景と同じ HEX にならず、背景が範囲の中で
@@ -301,10 +302,12 @@ run(() => {
     if (r.c !== null && !unit(r.c)) bad.push(`${tag}: range.c`);
     if (r.s === null && r.c === null) bad.push(`${tag}: s と c のどちらも無い`);
     if (typeof f.textNote !== 'boolean') bad.push(`${tag}: textNote`);
+    if (r.h !== null && r.s === null) bad.push(`${tag}: h を持つ行は s が必要`);   // KLK-147 L4: 色相を残す役割の彩度を s の下限まで下げるため
+    if ('bgExempt' in f && f.bgExempt !== true) bad.push(`${tag}: bgExempt は無いか true`);   // KLK-147
   });
   const keys = ALL_FAMILIES.map(f => f.key).join('・');
   check(`C10 系統の表の形（${ALL_FAMILIES.length}行: ${keys}）`,
-    keys === 'pastel・sherbet・nuance・neutral・earth・sand・ecru・nude・sunset' && bad.length === 0, bad.slice(0, 5).join(' '));
+    keys === 'pastel・sherbet・nuance・neutral・earth・sand・ecru・nude・sunset・acid' && bad.length === 0, bad.slice(0, 5).join(' '));
 });
 
 // ---- C1 v1.6 と一致 ----------------------------------------------------------

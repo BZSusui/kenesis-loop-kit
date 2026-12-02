@@ -20,13 +20,14 @@ DYNAMIC_SMOKE = ROOT / "tests" / "site" / "smoke_klk146.node.js"
 # 配布物に入れない3語（check_klk115 P3 と同じ）。この行自体が検査対象にならないよう分割して持つ
 FORBIDDEN = ("DA" + "DS", "デジタル" + "庁", "design" + "-system")
 
-# 設計書 §4.2 の5行（range の文字列）
+# 設計書 §4.2 の5行（range の文字列）＋KLK-147 のアシッド（KLK-147.md §4.3）
 HUED_ROWS = (
     ("earth", "アース", "range: { h: [15, 75],  s: [0.18, 0.45], l: [0.25, 0.80], c: null }, textNote: false"),
     ("sand", "サンド", "range: { h: [32, 48],  s: [0.25, 0.45], l: [0.65, 0.80], c: null }, textNote: true"),
     ("ecru", "エクリュ", "range: { h: [40, 60],  s: [0.15, 0.50], l: [0.78, 0.95], c: null }, textNote: true"),
     ("nude", "ヌード", "range: { h: [18, 35],  s: [0.25, 0.50], l: [0.65, 0.82], c: null }, textNote: true"),
     ("sunset", "サンセット", "range: { h: [270, 50], s: [0.40, 0.52], l: [0.45, 0.85], c: null }, textNote: false"),
+    ("acid", "アシッド", "range: { h: [65, 82],  s: [0.45, 0.60], l: [0.44, 0.58], c: null }, textNote: true, bgExempt: true"),  # KLK-147
 )
 
 # 設計書 §4.8 の追加4文（差し込み部分は前後の固定の文で照合する）
@@ -121,12 +122,13 @@ class TestKLK146Static(unittest.TestCase):
         for t in (HUED_HEAD, MAIN_HUE_NOTE[0], MAIN_HUE_NOTE[1], TECH_NOTE, MONO_NOTE):
             self.assertIn(t, body, t)
         self.assertIn("if (hued && b.mainHue)", body)
-        self.assertRegex(body, r"if \(fam\.textNote && !b\.bgOverride && !b\.metallic && ", "L3: 金属のメインでは明るい系統の文を出さない")
+        self.assertRegex(body, r"if \(fam\.textNote && (!bx && )?!b\.bgOverride && !b\.metallic && ", "L3: 金属のメインでは明るい系統の文を出さない")
 
     def test_version(self):
-        self.assertRegex(self.html, r"<title>[^<]*v1\.8[^<]*</title>")
-        self.assertIn("<small>v1.8</small>", self.html)
-        self.assertNotIn("v1.7", self.html)
+        # KLK-147 で v1.9 に上げた（版数の正は check_klk005 S9）
+        self.assertRegex(self.html, r"<title>[^<]*v1\.9[^<]*</title>")
+        self.assertIn("<small>v1.9</small>", self.html)
+        self.assertNotIn("v1.8", self.html)
 
     def test_forbidden_words(self):
         for src in (PALETTE, DESIGN):

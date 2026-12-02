@@ -86,8 +86,8 @@ class TestKLK145Static(unittest.TestCase):
     def test_families_keys_and_names(self):
         blk = self._families_block().group(1)
         keys = re.findall(r"\{ key: '([\w-]+)'", blk)
-        self.assertEqual(keys, ["pastel", "sherbet", "nuance", "neutral", "earth", "sand", "ecru", "nude", "sunset"])
-        for name in ("パステル", "シャーベット", "ニュアンス", "ニュートラル", "アース", "サンド", "エクリュ", "ヌード", "サンセット"):
+        self.assertEqual(keys, ["pastel", "sherbet", "nuance", "neutral", "earth", "sand", "ecru", "nude", "sunset", "acid"])
+        for name in ("パステル", "シャーベット", "ニュアンス", "ニュートラル", "アース", "サンド", "エクリュ", "ヌード", "サンセット", "アシッド"):
             self.assertIn(f"'{name}'", blk, name)
         self.assertIn("const FAM_GAP = 0.04;", self.html, "smoke_klk145 の FAM_GAP と同じ値")
 

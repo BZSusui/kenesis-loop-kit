@@ -7,6 +7,7 @@
  *   色相の範囲 [lo, hi] は lo から色相が増える向きに hi まで（lo > hi は 0° をまたぐ）。
  *   共通の入力（OPTS23）: 語44（辞書43語＋語なし）× シード（初期・1〜8）× smoke_klk145 の OPTS23
  *   除外の期待値（smoke_klk145 と同じ）: bg は「bgHex の指定あり」または「系統なしの案の背景の明度が 0.40 未満かつ range.l の下限未満」、
+ *     または「行の bgExempt が真」（背景を系統に入れない行は bg を常に除外。KLK-147）、
  *     main は「colorfam が gold・silver で baseHex なし」、accent は「accentHex の指定あり」
  *   色相を残す期待値: main は「colorfam が COLORS の色（mono・colorful・gold・silver 以外）で baseHex なし」、
  *     accent は「accentfam あり・accentHex なし」
@@ -30,7 +31,7 @@
  *       (d) tester の再現例（メインの傾向 green・サンセット・暖寒 −100・鮮やかさ −50・明るさ −70）と、
  *           メインの傾向×アクセントの傾向・メインの傾向×スライダーの格子で、除外でない役割の蛍光 0（D2〜D6 も見る）
  *   D6  明度の順と背景との間: smoke_klk145 の C6・C13 と同じ判定（3色が背景と同じ HEX・同じ明度に潰れない）。
- *       明度の順の例外（色差による分離で順が変わる案）は、5系統の合計で全案の 3% 以下（orchestrator の判断。
+ *       明度の順の例外（色差による分離で順が変わる案）は、全系統の合計で全案の 3% 以下（orchestrator の判断。
  *       tester 差し戻し 2 で分離を動かした役割どうしにも広げたため、どの入力の組も同じ上限。系統ごとの割合を表示）
  *   D7  総当たり: smoke_klk145 C7 の (a)〜(e) と同じ入力で D2〜D6・D11
  *   D8  技法と両方: 7技法 × 語44 × シード9 × オプション12 で D2〜D6。単色相の技法（rule.hue の上限が 8 以下）で、
@@ -42,16 +43,14 @@
  *       サブ・アクセント・背景（除外でないとき）の色相が範囲の中。mono・colorful では除外でない4色の色相が範囲の中
  *   D11 案名・注記: 案名が系統なしと同じ。案の注記が「系統なしの注記＋（色の系統: {name}）」
  *   D12 衝突: (a) 除外でない役割どうしが同じ HEX になるのは、系統なしでもその2色の OKLab ΔE が 0.02 未満のときだけ
- *       (b) 共通の入力で、3案のうち2案以上が同じ配色（4色の HEX）になる組が各行 0.5% 以下、
- *           そのうち除外の役割（金属のメイン・アクセント固定）が無い入力の組が 0.05% 以下
- *       (b) の上限は各行 1.0%（tester 差し戻し 1 の改訂）
+ *       (b) 共通の入力で、3案のうち2案以上が同じ配色になる組が各行 1.0% 以下、そのうち除外の役割が無い入力の組が 0.05% 以下
  *       (c) 4色の最小の色差 ΔE<0.02 の案の割合と、3色の最小の色相差の中央値は表示だけ
  *       (d) 技法と両方: D8 の入力で、技法×系統ごとに3案のうち2案以上が同じ配色になる入力が 3% 以下
  *       (e) 見分けられる色差: 全案で、動かした役割と動かさない main・accent の HEX どうしの OKLab ΔE が 0.03 以上、
  *           系統で新たに ΔE<0.02 になる組が 0。傾向・固定・背景指定を組み合わせた入力と再現例2件も見る
  *           色相を残すアクセントと動かさないメイン（色相を残す・金属）の色差も 0.03 以上（差し戻し 1 の続き）
- *           tester 差し戻し 2: メイン・サブ・アクセントのどの2色も対象（どちらも動かした役割の組は、系統なしで 0.03 以上なら
- *           0.03 以上・0.02 以上なら同じ HEX にならない）。例外は背景カラー指定で背景が系統の明度の範囲の中にあり、
+ *           tester 差し戻し 2: メイン・サブ・アクセントのどの2色も対象（どちらも動かした役割の組は、系統なしで 0.02 以上の組は
+ *           min(0.03, 系統なしの色差) 以上で、同じ HEX にならない。palette の need と同じ。KLK-146 レビュー L3）。例外は背景カラー指定で背景が系統の明度の範囲の中にあり、
  *           3色の側の区間の幅が 0.10 未満の案だけ（件数を表示）。再現例3件とランダムな背景 HEX 4,000 入力を回帰に入れる
  *   D13 回帰: (a) 語なし・初期シードで、3案それぞれの除外でない3色の色相が互いに違う
  *       (b) KLK-145 差し戻し 1 の型: 語44 × シード1〜20 で D6（3色が背景と同じ明度に潰れない）
@@ -124,7 +123,7 @@ const COLORS12 = FAMS14.slice(0, 12);   // COLORS の色（金属・モノトー
 const EPS = 1e-9;
 const FAM_GAP = 0.04;   // palette の FAM_GAP と同じ値
 const DARK_BG = 0.40;
-const BG_ROOM = 0.10;   // 背景カラー指定の例外: 3色の側の明度の区間の幅（HSL）がこれ未満なら余地が無いとみなす（tester 差し戻し 2）   // palette の familyExempt の暗い背景の線と同じ値
+const BG_ROOM = 0.10;   // 背景カラー指定の例外: 3色の側の明度の区間の幅（HSL）がこれ未満なら余地が無いとみなす（tester 差し戻し 2）   // 根拠: 違反の区間の幅の実測最大 0.058 に余裕 0.04（KLK-146.md §4.4e）
 
 function gen9(word, opt, extra) {
   return SEEDS9.map(seed => gen.generate(Object.assign({ labels: lab(word), seed, raw: true }, opt, extra || {})));
@@ -207,7 +206,7 @@ function exemptOf(opt, base, fam) {
     main: isMetal(opt),
     sub: false,
     accent: !!opt.accentHex,
-    bg: !!opt.bgHex || (bL < DARK_BG && bL < fam.range.l[0]),
+    bg: !!opt.bgHex || (bL < DARK_BG && bL < fam.range.l[0]) || !!fam.bgExempt,   // KLK-147: 背景を系統に入れない行
   };
 }
 // 色相を残す役割の期待値（設計書 §4.5）
@@ -334,7 +333,8 @@ function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
   if (errs.length) st.D6.push(`${tag}: ${errs.join(',')}`);
   // D12(e): メイン・サブ・アクセントのどの2色も見分けられる（tester 差し戻し 1・2）。
   //   どちらかが動かさない役割（ex・keepHue。両方とも ex の組は除く）なら ΔE ≥ 0.03、
-  //   どちらも系統で動かした役割なら、系統なしで ΔE ≥ 0.03 の組は系統ありでも 0.03 以上、0.02 以上の組は同じ HEX にならない。
+  //   どちらも系統で動かした役割なら、系統なしで ΔE ≥ 0.02 の組は系統ありでも min(0.03, 系統なしの ΔE) 以上で、同じ HEX にならない
+  //   （palette の need と同じ。KLK-146 レビュー L3）。
   //   例外は「背景カラー指定で、背景が系統の明度の範囲の中にあり、3色の側の区間の幅が BG_ROOM 未満」の案だけ（件数を表示）
   const bgNoRoom = !!opt.bgHex && inBand && (below ? bL - FAM_GAP - lo : hi - bL - FAM_GAP) < BG_ROOM;
   const fx = r => ex[r] || keep[r];
@@ -345,7 +345,7 @@ function inspectPat(fam, opt, p, q, tag, st, noteCheck) {
     if (fx(a) || fx(z)) {
       if (d1 < st.minDE) st.minDE = d1;
       if (d1 < 0.03 - EPS) bad12.push(`${a}/${z} ${p[a]}/${p[z]} ΔE ${d1.toFixed(4)}`);
-    } else if ((d0 >= 0.03 && d1 < 0.03 - EPS) || (d0 >= 0.02 && p[a] === p[z])) {
+    } else if (d0 >= 0.02 && (d1 < Math.min(0.03, d0) - EPS || p[a] === p[z])) {
       bad12.push(`${a}/${z} ${p[a]}/${p[z]} ΔE ${d1.toFixed(4)}（系統なし ${d0.toFixed(4)}）`);
     }
   });
@@ -382,7 +382,7 @@ function inspectInput(opt, tag, stats, extra) {
 }
 const mkStats = () => { const o = {}; FAMILIES.forEach(f => { o[f.key] = newStat(); }); return o; };
 const L5 = '\n       ';
-// ordLimit: D6 の明度の順の変化の上限（全案に対する割合・5系統の合計）。tester 差し戻し 2 の orchestrator の判断で、
+// ordLimit: D6 の明度の順の変化の上限（全案に対する割合・全系統の合計）。tester 差し戻し 2 の orchestrator の判断で、
 // 色差による分離を動かした役割どうしにも広げたため、どの入力の組も 3%（系統ごとの割合は表示し、設計書に記録する）
 function report(prefix, stats, ordLimit) {
   ordLimit = ordLimit || 0.03;
@@ -405,7 +405,7 @@ function report(prefix, stats, ordLimit) {
   const minGap = Math.min(...all.map(st => st.minGap)), minDE = Math.min(...all.map(st => st.minDE));
   check(`${prefix}D4d 動かした役割は動かさない役割の色相から g 以上離れる（動かさない役割のある案 ${nFx}・色相の差の最小 ${isFinite(minGap) ? minGap.toFixed(3) + '°' : '—'}）`,
     total > 0 && pick('D4d').length === 0, pick('D4d').slice(0, 5).join(L5));
-  check(`${prefix}D6b 明度の順の変化は全案の ${ordLimit * 100}% 以下（5系統の合計 ${ordA}/${total}＝${total ? (100 * ordA / total).toFixed(2) : 0}%・系統ごと ${perFam}・うち動かさない役割のある案 ${ordF}/${nFx}）`,
+  check(`${prefix}D6b 明度の順の変化は全案の ${ordLimit * 100}% 以下（全系統の合計 ${ordA}/${total}＝${total ? (100 * ordA / total).toFixed(2) : 0}%・系統ごと ${perFam}・うち動かさない役割のある案 ${ordF}/${nFx}）`,
     ordA <= total * ordLimit, pick('ordEx').slice(0, 3).join(L5));
   check(`${prefix}D12e 3色のどの2色も見分けられる（ΔE 0.03。違反 ${pick('D12e').length}・動かさない役割との最小 ${isFinite(minDE) ? minDE.toFixed(4) : '—'}・背景カラー指定で余地が無い例外 ${nBg}案）`,
     total > 0 && pick('D12e').length === 0, pick('D12e').slice(0, 5).join(L5));
