@@ -36,6 +36,8 @@ OLD_DARK = "暗い背景の案は"
 OLD_BG = "背景カラーの指定は"
 # メインカラーの傾向の文（KLK-147 改訂: bgExempt の行は背景に触れない）
 MAIN_HUE_BX = "」の色相はメインに残し、明るさ・彩度だけ系統に合わせます（サブ・アクセントは系統の色相）。"
+METAL_BX = "金属（ゴールド・シルバー）のメインは金属らしい明るさ・彩度を優先し、系統はサブ・アクセントに効きます。"
+METAL_OLD = "金属（ゴールド・シルバー）のメインは金属らしい明るさ・彩度を優先し、系統はサブ・アクセント・背景に効きます。"
 MAIN_HUE_OLD = "」の色相はメインに残し、明るさ・彩度だけ系統に合わせます（サブ・アクセント・背景は系統の色相）。"
 
 CHROME_CANDIDATES = (
@@ -197,6 +199,17 @@ class TestKLK147Browser(unittest.TestCase):
         shown, text = got["famNoteOut"]
         self.assertTrue(shown)
         self.assertIn("メインカラーの傾向「ブルー" + MAIN_HUE_OLD, text, "既存の系統の文が変わった")
+
+    def test_metal_note(self):
+        _, got = self.dump("cf=acid&c=gold")
+        shown, text = got["famNoteOut"]
+        self.assertTrue(shown)
+        self.assertIn(METAL_BX, text)
+        self.assertNotIn(METAL_OLD, text, "アシッドで背景に触れる金属の文が出ている")
+        _, got = self.dump("cf=earth&c=gold")
+        shown, text = got["famNoteOut"]
+        self.assertTrue(shown)
+        self.assertIn(METAL_OLD, text, "既存の系統の金属の文が変わった")
 
     def test_summary_name(self):
         dom, _ = self.dump("cf=acid")

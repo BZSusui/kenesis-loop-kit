@@ -2037,7 +2037,9 @@ function familyNotes(b, pats) {
       : `メインカラーの傾向「${b.mainHue.name}」の色相はメインに残し、明るさ・彩度だけ系統に合わせます（サブ・アクセント・背景は系統の色相）。`);
     if (!bx && b.bgOverride) notes.push('背景カラーの指定はそのまま使い、系統はメイン・サブ・アクセントに効きます。');
     else if (!bx && pats.some(keptDark)) notes.push('暗い背景の案は背景を暗いまま使い、系統はメイン・サブ・アクセントに効きます。');
-    if (b.metallic) notes.push('金属（ゴールド・シルバー）のメインは金属らしい明るさ・彩度を優先し、系統はサブ・アクセント・背景に効きます。');
+    if (b.metallic) notes.push(bx   // KLK-147: 背景を系統に入れない行は背景に触れない
+      ? '金属（ゴールド・シルバー）のメインは金属らしい明るさ・彩度を優先し、系統はサブ・アクセントに効きます。'
+      : '金属（ゴールド・シルバー）のメインは金属らしい明るさ・彩度を優先し、系統はサブ・アクセント・背景に効きます。');
     if (b.accentOverride) notes.push('固定したアクセントはそのまま使います。');
     else if (b.accentFam) notes.push('アクセントの傾向は色相として使い、明るさ・彩度は系統に合わせます。');
     if (b.technique) notes.push(hued
