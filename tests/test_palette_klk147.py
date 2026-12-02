@@ -34,6 +34,9 @@ BX_LIGHT = ("系統「", "」の3色は明るく見える色のため、明る�
 OLD_LIGHT = "4色とも明るい系統"
 OLD_DARK = "暗い背景の案は"
 OLD_BG = "背景カラーの指定は"
+# メインカラーの傾向の文（KLK-147 改訂: bgExempt の行は背景に触れない）
+MAIN_HUE_BX = "」の色相はメインに残し、明るさ・彩度だけ系統に合わせます（サブ・アクセントは系統の色相）。"
+MAIN_HUE_OLD = "」の色相はメインに残し、明るさ・彩度だけ系統に合わせます（サブ・アクセント・背景は系統の色相）。"
 
 CHROME_CANDIDATES = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -183,6 +186,17 @@ class TestKLK147Browser(unittest.TestCase):
         shown, text = got["famNoteOut"]
         self.assertTrue(shown)
         self.assertNotIn(BX_LIGHT[1], text, "表示モード「ダーク」で明るい背景の明暗の文が出ている")
+
+    def test_main_hue_note(self):
+        _, got = self.dump("cf=acid&c=blue")
+        shown, text = got["famNoteOut"]
+        self.assertTrue(shown)
+        self.assertIn("メインカラーの傾向「ブルー" + MAIN_HUE_BX, text)
+        self.assertNotIn(MAIN_HUE_OLD, text, "アシッドで背景に触れる文が出ている")
+        _, got = self.dump("cf=earth&c=blue")
+        shown, text = got["famNoteOut"]
+        self.assertTrue(shown)
+        self.assertIn("メインカラーの傾向「ブルー" + MAIN_HUE_OLD, text, "既存の系統の文が変わった")
 
     def test_summary_name(self):
         dom, _ = self.dump("cf=acid")
