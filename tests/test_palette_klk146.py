@@ -55,7 +55,7 @@ def chrome_path():
 
 @unittest.skipUnless(shutil.which("node"), "node が見つからないため動的検査をskip")
 class TestKLK146DynamicSmoke(unittest.TestCase):
-    """smoke_klk146.node.js（D1 v1.7 と一致〜D13 回帰）が全PASSすること。"""
+    """smoke_klk146.node.js（D1 v1.7 と一致の範囲〜D13 回帰）が全PASSすること。"""
 
     def test_dynamic_smoke_pass(self):
         proc = subprocess.run(

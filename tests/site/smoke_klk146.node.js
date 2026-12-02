@@ -11,9 +11,9 @@
  *     main は「colorfam が gold・silver で baseHex なし」、accent は「accentHex の指定あり」
  *   色相を残す期待値: main は「colorfam が COLORS の色（mono・colorful・gold・silver 以外）で baseHex なし」、
  *     accent は「accentfam あり・accentHex なし」
- *   D1  v1.7 と一致: 系統5種（指定なし＋pastel・sherbet・nuance・neutral）× 技法8種 × オプション22 × 語44 の 38,720 件が、
- *       v1.7 で書いたゴールデン（raw: true。生の HSL・見本の印・案の注記を含む）と一致
- *       （指定なしは family なし・family: '' の両方。ゴールデンが無ければ FAIL）
+ *   D1  v1.7 と一致の範囲: 系統5種（指定なし＋pastel・sherbet・nuance・neutral）× 技法8種 × オプション22 × 語44 × シード9 が
+ *       共通のゴールデン（tests/fixtures/klk149）に入っている（option は定義ごと。ハッシュは計算しない。
+ *       一致そのものは smoke_klk149 G2（raw: true）、family: '' は G3。ゴールデンが無ければ FAIL）
  *   D2  系統の定義: 除外でない役割の生の HSL が範囲の中（色相を残す役割は S・L だけ）
  *   D3  除外の役割: 系統なしの出力と HEX・生の値とも完全一致
  *   動かさない役割: main・accent のうち除外（ex）または色相を残す（keepHue）役割（tester 差し戻し 1）
@@ -56,20 +56,17 @@
  *       (b) KLK-145 差し戻し 1 の型: 語44 × シード1〜20 で D6（3色が背景と同じ明度に潰れない）
  *
  * 実行: node tests/site/smoke_klk146.node.js                 （検査）
- *       node tests/site/smoke_klk146.node.js --write-golden  （palette が v1.7 の指紋のときだけ、ゴールデンを新規に書く）
- * 終了コード: 0=全PASS（または書き出し成功）/ 1=FAILあり（または書き出し拒否）/ 2=ハーネス異常
- * 設計: docs/designs/KLK-146.md §4.10
+ * 終了コード: 0=全PASS / 1=FAILあり / 2=ハーネス異常
+ * 設計: docs/designs/KLK-146.md §4.10・docs/designs/KLK-149.md §4.5（ゴールデンの項目を範囲の照合に）
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const R = require('./klk138_ruler.js');
 const Gen = require('./klk138_generator.js');
+const Golden = require('./klk149_golden.js');   // KLK-149: 前の版との一致は共通のゴールデン1本（smoke_klk149）
 
 const ROOT = path.join(__dirname, '..', '..');
-const GOLDEN_PATH = path.join(ROOT, 'tests', 'fixtures', 'klk146', 'golden-v1.7.json');
-const BASELINE_V17 = path.join(ROOT, 'tests', 'fixtures', 'klk138', 'baseline-v1.7.json');
 
 const results = [];
 function check(name, cond, detail) {
@@ -113,7 +110,6 @@ const GOLDEN_OPTIONS = Object.assign({}, OPTIONS18, {
 const GOLDEN_FAMS = ['', 'pastel', 'sherbet', 'nuance', 'neutral'];
 // 指定なし＋TECHNIQUES の7行（v1.7 の並び）
 const GOLDEN_TECHS = ['', 'camaieu', 'tone-on-tone', 'tone-in-tone', 'dyad', 'tricolore', 'bicolor', 'ombre'];
-const GOLDEN_COUNT = GOLDEN_FAMS.length * GOLDEN_TECHS.length * 22 * 44;   // 38,720
 const OPTS23 = Object.assign({}, OPTIONS18, {
   mono: { colorfam: 'mono' }, acRed: { accentfam: 'red' }, silver: { colorfam: 'silver' },
   goldPink: { colorfam: 'gold', mv: 'pink' }, silverWarm: { colorfam: 'silver', mv: 'warm' },
@@ -128,45 +124,6 @@ const BG_ROOM = 0.10;   // 背景カラー指定の例外: 3色の側の明度�
 function gen9(word, opt, extra) {
   return SEEDS9.map(seed => gen.generate(Object.assign({ labels: lab(word), seed, raw: true }, opt, extra || {})));
 }
-function digest(sets) {
-  return crypto.createHash('sha256').update(JSON.stringify(sets)).digest('hex').slice(0, 16);
-}
-const goldenKey = (f, t, o, w) => `${f}|${t}|${o}|${w}`;
-const goldenExtra = (f, t) => Object.assign(f ? { family: f } : {}, t ? { technique: t } : {});
-function goldenCases(famArg) {
-  const cases = {};
-  // famArg を渡したときは「指定なし」の件だけを、family: famArg で作る
-  const fams = famArg !== undefined ? [''] : GOLDEN_FAMS;
-  for (const f of fams) for (const t of GOLDEN_TECHS) for (const o of Object.keys(GOLDEN_OPTIONS)) for (const w of WORDS) {
-    const extra = goldenExtra(f, t);
-    if (!f && famArg !== undefined) extra.family = famArg;
-    cases[goldenKey(f, t, o, w)] = digest(gen9(w, GOLDEN_OPTIONS[o], extra));
-  }
-  return cases;
-}
-
-// ---- --write-golden（palette を変える前に1回だけ）----------------------------
-if (process.argv.includes('--write-golden')) {
-  run(() => {
-    const v17 = JSON.parse(fs.readFileSync(BASELINE_V17, 'utf8')).generator.fingerprint;
-    if (gen.fingerprint !== v17) {
-      console.error(`[REFUSED] palette の指紋 ${gen.fingerprint} が v1.7（${v17}）と違うので書かない`);
-      process.exit(1);
-    }
-    if (fs.existsSync(GOLDEN_PATH)) {
-      console.error('[REFUSED] ゴールデンが既にあるので上書きしない: ' + path.relative(ROOT, GOLDEN_PATH));
-      process.exit(1);
-    }
-    const cases = goldenCases();
-    fs.mkdirSync(path.dirname(GOLDEN_PATH), { recursive: true });
-    fs.writeFileSync(GOLDEN_PATH, JSON.stringify({
-      schema: 'klk146-golden', version: 1, fingerprint: gen.fingerprint, cases,
-    }, null, 2) + '\n');
-    console.log(`[OK] ゴールデンを書いた（${Object.keys(cases).length} 件）: ${path.relative(ROOT, GOLDEN_PATH)}`);
-    process.exit(0);
-  });
-}
-
 const ALL_FAMILIES = gen.families();
 if (!ALL_FAMILIES) {
   console.error('[HARNESS ERROR] palette に FAMILIES が無い');
@@ -420,23 +377,14 @@ function report(prefix, stats, ordLimit) {
 
 if (!FAMILIES.length) check('色相を持つ系統の行がある（range.h）', false, 'FAMILIES に range.h を持つ行が無い');
 
-// ---- D1 v1.7 と一致 ----------------------------------------------------------
+// ---- D1 v1.7 と一致の範囲 --------------------------------------------------
 run(() => {
-  const got = goldenCases(), gotEmpty = goldenCases('');
-  if (!fs.existsSync(GOLDEN_PATH)) {
-    check('D1 未指定・既存4系統の出力が v1.7 のゴールデンと一致', false, 'ゴールデンが無い: ' + path.relative(ROOT, GOLDEN_PATH));
-    return;
-  }
-  const golden = JSON.parse(fs.readFileSync(GOLDEN_PATH, 'utf8'));
-  const keys = Object.keys(got);
-  const diff = keys.filter(k => golden.cases[k] !== got[k]);
-  const keysE = Object.keys(gotEmpty);
-  const diffE = keysE.filter(k => golden.cases[k] !== gotEmpty[k]);
-  const nEmpty = keysE.length;
-  const extra = Object.keys(golden.cases).filter(k => !(k in got));
-  check(`D1 未指定・既存4系統の出力が v1.7 のゴールデンと一致（${keys.length - diff.length}/${keys.length}件・指定なしを family: '' で ${nEmpty - diffE.length}/${nEmpty}件）`,
-    keys.length === GOLDEN_COUNT && Object.keys(golden.cases).length === GOLDEN_COUNT && nEmpty === GOLDEN_COUNT / GOLDEN_FAMS.length && diff.length === 0 && diffE.length === 0 && extra.length === 0,
-    diff.slice(0, 3).concat(diffE.slice(0, 3), extra.slice(0, 3)).join(' '));
+  let golden = null, err = '';
+  try { golden = Golden.load(); } catch (e) { err = 'ゴールデンが読めない: ' + e.message; }
+  const range = { families: GOLDEN_FAMS, techniques: GOLDEN_TECHS, options: GOLDEN_OPTIONS, words: WORDS, seeds: SEEDS9 };
+  const bad = golden ? Golden.covers(golden, range) : [err || 'ゴールデンが無い: ' + path.relative(ROOT, Golden.GOLDEN_PATH)];
+  check(`D1 未指定・既存4系統の一致の範囲（${range.families.length}系統×${range.techniques.length}技法×option ${Object.keys(range.options).length}×語${range.words.length}×シード${range.seeds.length}）が共通のゴールデン（${golden ? golden.paletteVersion : '—'}）に入っている（一致そのものは smoke_klk149 G2・G3）`,
+    bad.length === 0, bad.join(' '));
 });
 
 // ---- D2〜D6・D11・D12 共通の入力 ---------------------------------------------

@@ -18,7 +18,7 @@ FORBIDDEN = ("DA" + "DS", "デジタル" + "庁", "design" + "-system")
 
 @unittest.skipUnless(shutil.which("node"), "node が見つからないため動的検査をskip")
 class TestKLK144DynamicSmoke(unittest.TestCase):
-    """smoke_klk144.node.js（C1 v1.5 と一致〜C15 メインを蛍光にしない）が全PASSすること。"""
+    """smoke_klk144.node.js（C1 v1.5 と一致の範囲〜C15 メインを蛍光にしない）が全PASSすること。"""
 
     def test_dynamic_smoke_pass(self):
         proc = subprocess.run(

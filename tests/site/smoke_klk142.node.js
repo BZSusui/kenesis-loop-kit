@@ -3,7 +3,8 @@
  * KLK-142 アクセントカラーの傾向 — 動的検査（Node 標準のみ・判定データは使わない）
  *
  *   共通の入力: 語44（辞書43語＋語なし）× シード（初期・1〜8）× オプション18種 × 傾向14色
- *   A1  未指定時の一致: 傾向なしの出力の指紋 792 件が、v1.3 で書いたゴールデンと一致（ゴールデンが無ければ FAIL）
+ *   A1  未指定時の一致の範囲: 傾向なし × オプション18 × 語44 × シード9 が共通のゴールデン（tests/fixtures/klk149）に入っている
+ *       （option は定義ごと。ハッシュは計算しない。一致そのものは smoke_klk149 G2。ゴールデンが無ければ FAIL）
  *   A2  蛍光なし: 傾向ありの全案（fixed を除く）で accent が物差しの蛍光でなく、OKLCH「C>=0.20 かつ L>=0.65」でもない
  *   A3  アクセント以外は不変: 傾向ありと傾向なしで、全案の main・sub・bg が一致
  *   A4  選んだ色になる: 傾向ありの全案（fixed を除く）で accent の HSL 色相が light・dark の H のどちらかから
@@ -17,20 +18,17 @@
  *   A10 明るい案を混ぜる11語 × シード1〜32 × メイン{なし・ゴールド・シルバー}× 傾向14色・自動: A2・A9 と同じ基準
  *
  * 実行: node tests/site/smoke_klk142.node.js                 （検査）
- *       node tests/site/smoke_klk142.node.js --write-golden  （palette が v1.3 の指紋のときだけ、ゴールデンを新規に書く）
- * 終了コード: 0=全PASS（または書き出し成功）/ 1=FAILあり（または書き出し拒否）/ 2=ハーネス異常
- * 設計: docs/designs/KLK-142.md §4.7・§4.8
+ * 終了コード: 0=全PASS / 1=FAILあり / 2=ハーネス異常
+ * 設計: docs/designs/KLK-142.md §4.7・§4.8・docs/designs/KLK-149.md §4.5（ゴールデンの項目を範囲の照合に）
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const R = require('./klk138_ruler.js');
 const Gen = require('./klk138_generator.js');
+const Golden = require('./klk149_golden.js');   // KLK-149: 前の版との一致は共通のゴールデン1本（smoke_klk149）
 
 const ROOT = path.join(__dirname, '..', '..');
-const GOLDEN_PATH = path.join(ROOT, 'tests', 'fixtures', 'klk142', 'unspecified-v1.3.json');
-const BASELINE_V13 = path.join(ROOT, 'tests', 'fixtures', 'klk138', 'baseline-v1.3.json');
 
 const results = [];
 function check(name, cond, detail) {
@@ -92,32 +90,6 @@ function gen9(word, opt, accentfam) {
   const extra = accentfam === undefined ? {} : { accentfam };
   return SEEDS9.map(seed => gen.generate(Object.assign({ labels, seed }, opt, extra)));
 }
-function digest(sets) {
-  return crypto.createHash('sha256').update(JSON.stringify(sets)).digest('hex').slice(0, 16);
-}
-
-// ---- --write-golden（palette を変える前に1回だけ）----------------------------
-if (process.argv.includes('--write-golden')) {
-  run(() => {
-    const v13 = JSON.parse(fs.readFileSync(BASELINE_V13, 'utf8')).generator.fingerprint;
-    if (gen.fingerprint !== v13) {
-      console.error(`[REFUSED] palette の指紋 ${gen.fingerprint} が v1.3（${v13}）と違うので書かない`);
-      process.exit(1);
-    }
-    if (fs.existsSync(GOLDEN_PATH)) {
-      console.error('[REFUSED] ゴールデンが既にあるので上書きしない: ' + path.relative(ROOT, GOLDEN_PATH));
-      process.exit(1);
-    }
-    const cases = {};
-    for (const o of Object.keys(OPTIONS)) for (const w of WORDS) cases[`${o}|${w}`] = digest(gen9(w, OPTIONS[o]));
-    fs.mkdirSync(path.dirname(GOLDEN_PATH), { recursive: true });
-    fs.writeFileSync(GOLDEN_PATH, JSON.stringify({
-      schema: 'klk142-unspecified-golden', version: 1, fingerprint: gen.fingerprint, cases,
-    }, null, 2) + '\n');
-    console.log(`[OK] ゴールデンを書いた（${Object.keys(cases).length} 件）: ${path.relative(ROOT, GOLDEN_PATH)}`);
-    process.exit(0);
-  });
-}
 
 const fams = gen.accentFams();
 if (!fams) {
@@ -142,21 +114,18 @@ function contrastOk(key, accent, bg) {
   return relLum(bg) < 0.18 ? cr >= 3.0 : cr >= 1.6;
 }
 
-// ---- A1 未指定時の一致 ------------------------------------------------------
-const plain = {};   // `${option}|${word}` → 傾向なしの9シード分
+// ---- A1 未指定時の一致の範囲 ------------------------------------------------
+const plain = {};   // `${option}|${word}` → 傾向なしの9シード分（A2 以降が使う）
 run(() => {
   for (const o of Object.keys(OPTIONS)) for (const w of WORDS) plain[`${o}|${w}`] = gen9(w, OPTIONS[o]);
-  if (!fs.existsSync(GOLDEN_PATH)) {
-    check('A1 未指定時の出力が v1.3 のゴールデンと一致', false, 'ゴールデンが無い: ' + path.relative(ROOT, GOLDEN_PATH));
-    return;
-  }
-  const golden = JSON.parse(fs.readFileSync(GOLDEN_PATH, 'utf8'));
-  const keys = Object.keys(plain);
-  const diff = keys.filter(k => golden.cases[k] !== digest(plain[k]));
-  const extra = Object.keys(golden.cases).filter(k => !(k in plain));
-  check(`A1 未指定時の出力が v1.3 のゴールデンと一致（${keys.length}件）`,
-    keys.length === 792 && Object.keys(golden.cases).length === 792 && diff.length === 0 && extra.length === 0,
-    diff.slice(0, 5).concat(extra.slice(0, 5)).join(' '));
+});
+run(() => {
+  let golden = null, err = '';
+  try { golden = Golden.load(); } catch (e) { err = 'ゴールデンが読めない: ' + e.message; }
+  const range = { families: [''], techniques: [''], options: OPTIONS, words: WORDS, seeds: SEEDS9 };
+  const bad = golden ? Golden.covers(golden, range) : [err || 'ゴールデンが無い: ' + path.relative(ROOT, Golden.GOLDEN_PATH)];
+  check(`A1 未指定時の一致の範囲（${range.families.length}系統×${range.techniques.length}技法×option ${Object.keys(range.options).length}×語${range.words.length}×シード${range.seeds.length}）が共通のゴールデン（${golden ? golden.paletteVersion : '—'}）に入っている（一致そのものは smoke_klk149 G2・G3）`,
+    bad.length === 0, bad.join(' '));
 });
 
 // ---- A2〜A6・A9 共通の入力 ----------------------------------------------------

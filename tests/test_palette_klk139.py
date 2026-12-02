@@ -19,7 +19,7 @@ T_SCAP_H = [.85, .72, .62, .50, .49, .72, .72, 1, .83, .53, .53, .72]
 
 @unittest.skipUnless(shutil.which("node"), "node が見つからないため動的検査をskip")
 class TestKLK139DynamicSmoke(unittest.TestCase):
-    """smoke_klk139.node.js（B1 未指定時の一致〜B13 基準カラーの総当たり）が全PASSすること。"""
+    """smoke_klk139.node.js（B1 未指定時の一致の範囲〜B13 基準カラーの総当たり）が全PASSすること。"""
 
     def test_dynamic_smoke_pass(self):
         proc = subprocess.run(
