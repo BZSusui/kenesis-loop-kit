@@ -111,12 +111,19 @@
     border-radius: 999px;
     font-size: 13px;
     background: #fbfbfc;
-    transition: .15s;
+    transition: background-color .15s, color .15s, border-color .15s;
   }
   .chip input:checked + span {
     background: var(--ink);
     color: #fff;
     border-color: var(--ink);
+  }
+  /* KLK-150: キーボードで移ったチップに枠を出す（マウスで押したときは出ない）。
+     WCAG 2.2 の 2.4.7・1.4.11。枠 #3b6ef6 / 白 4.42:1・#f6f7f9 4.13:1・選択中の黒地 #1f2933 3.34:1。
+     強制色モードでも消えないよう box-shadow ではなく outline で描く */
+  .chip input:focus-visible + span {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .chip.color i {
     display: inline-block;
