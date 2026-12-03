@@ -324,6 +324,9 @@
     padding: 10px;
     cursor: pointer;
     position: relative;
+    /* KLK-151: button にしたので、全体の button 規則とブラウザ既定を打ち消して今の見た目に揃える */
+    border: 0; border-radius: 0; margin: 0; font: inherit; text-align: left;
+    appearance: none;
   }
   .sw .role {
     font-size: 11px;
@@ -336,6 +339,14 @@
     letter-spacing: 0;
   }
   .sw:hover { outline: 2px solid rgba(0,0,0,.25); outline-offset: -2px; }
+  /* KLK-151: キーボードで移った四角に内側の2重線（外周 --ink・その内側 白）。マウスで押したときは出ない。
+     WCAG 2.2 の 2.4.7・1.4.11。どの色の四角でもどちらかの線が 3.84:1 以上。
+     :hover より後に置き、フォーカス中にマウスを重ねても濃い線のまま */
+  .sw:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px #fff;
+  }
   /* 70:25:5 の面積比バー */
   .ratio-bar { display: flex; border-top: 1px solid var(--line); }
   .ratio-bar span {
@@ -588,7 +599,7 @@
 
 <!-- カラーチップ微調整モーダル -->
 <div id="editor" class="editor-overlay" hidden>
-  <div class="editor">
+  <div class="editor" role="dialog" aria-modal="true" aria-labelledby="edTitle">
     <div class="editor-head"><b id="edTitle">色を調整</b><button type="button" id="edClose" aria-label="閉じる">×</button></div>
     <div class="editor-swatch" id="edSwatch"><span id="edHexLabel"></span></div>
     <input type="text" id="edHex" spellcheck="false">
@@ -2102,10 +2113,10 @@ function paintOutput() {
     const btnBg = p.metal ? mainGrad : accent;
     const btnFg = p.metal ? textOn(main) : textOn(accent);
     const swatches = cols.map((hex, i) => `
-      <div class="sw" style="background:${i === 0 && mainGrad ? mainGrad : hex};color:${textOn(hex)}" data-p="${pi}" data-r="${i}" title="クリックで色を微調整">
+      <button type="button" class="sw" style="background:${i === 0 && mainGrad ? mainGrad : hex};color:${textOn(hex)}" data-p="${pi}" data-r="${i}" title="クリックで色を微調整">
         <span class="role">${ROLE_NAMES[i]}</span>
         <span class="hex">${hex.toUpperCase()}</span>
-      </div>`).join('');
+      </button>`).join('');
     // KLK-144: 技法の見本の帯（表示だけ。出力・コピー・受け渡しの HEX は4色の単色のまま）
     const stripStyle = 'height:14px;border-radius:6px;margin:6px 0 2px;border:1px solid rgba(0,0,0,.12)';
     const techStrip = p.swatch === 'gradient'
@@ -2167,6 +2178,9 @@ function paintOutput() {
 
   // チップをクリックで微調整モーダルを開く
   out.querySelectorAll('.sw').forEach(sw => {
+    // KLK-151: 読み上げ名に案名を足す（見えている「役割 HEX」を先頭に）
+    sw.setAttribute('aria-label',
+      `${ROLE_NAMES[+sw.dataset.r]} ${sw.querySelector('.hex').textContent} を微調整（${currentPatterns[+sw.dataset.p].name}）`);
     sw.addEventListener('click', () => openEditor(+sw.dataset.p, +sw.dataset.r));
   });
   // コピー: currentPatterns から都度 HEX を再計算し、copyFormat も都度参照するため
@@ -2304,6 +2318,7 @@ const useBase  = document.getElementById('useBase');
 const baseBox  = document.getElementById('basecolor');
 function syncBaseUI() {
   baseBox.classList.toggle('off', !useBase.checked);
+  basePick.disabled = baseHex.disabled = !useBase.checked;   // KLK-151: OFF の欄に Tab を止めない
 }
 useBase.addEventListener('change', () => { syncBaseUI(); render(); });
 basePick.addEventListener('input', () => { baseHex.value = basePick.value; render(); });
@@ -2321,6 +2336,7 @@ const useAccent  = document.getElementById('useAccent');
 const accentBox  = document.getElementById('accentcolor');
 function syncAccentUI() {
   accentBox.classList.toggle('off', !useAccent.checked);
+  accentPick.disabled = accentHex.disabled = !useAccent.checked;   // KLK-151: OFF の欄に Tab を止めない
 }
 useAccent.addEventListener('change', () => { syncAccentUI(); render(); });
 accentPick.addEventListener('input', () => { accentHex.value = accentPick.value; render(); });
@@ -2345,7 +2361,12 @@ const BG_PRESETS = [
 ];
 document.getElementById('bgPresets').innerHTML = BG_PRESETS.map(p =>
   `<button type="button" data-hex="${p.hex}"><i style="background:${p.hex}"></i>${p.name}</button>`).join('');
-function syncBgUI() { bgBox.classList.toggle('off', !useBg.checked); }
+function syncBgUI() {
+  bgBox.classList.toggle('off', !useBg.checked);
+  // KLK-151: OFF の欄とプリセットに Tab を止めない
+  bgPick.disabled = bgHex.disabled = !useBg.checked;
+  bgBox.querySelectorAll('.presets button').forEach(b => { b.disabled = !useBg.checked; });
+}
 function setBg(hex) { bgPick.value = hex; bgHex.value = hex; }
 useBg.addEventListener('change', () => { syncBgUI(); render(); });
 bgPick.addEventListener('input', () => { bgHex.value = bgPick.value; render(); });
@@ -2372,6 +2393,8 @@ const edH = document.getElementById('edH');
 const edS = document.getElementById('edS');
 const edL = document.getElementById('edL');
 const edHexInput = document.getElementById('edHex');
+// KLK-151: 開いている間は背後（body 直下の header と .wrap）を inert にする
+const edBehind = [document.querySelector('body > header'), document.querySelector('body > .wrap')];
 
 function openEditor(pi, ri) {
   editing = { pi, ri, key: ROLE_KEYS[ri] };
@@ -2380,10 +2403,33 @@ function openEditor(pi, ri) {
   syncEditorSliders();
   refreshEditorUI();
   edOverlay.hidden = false;
+  edBehind.forEach(el => { el.inert = true; });   // KLK-151: 開いている間は背後へ Tab で出ない・読み上げからも外す
+  document.getElementById('edClose').focus();     // KLK-151: キーで開いたときだけ × に枠が出る
 }
+// render() の先頭からも呼ばれる。フォーカスは動かさない（KLK-151）。開いていた {pi, ri}（無ければ null）を返す
 function closeEditor() {
+  const was = editing && { pi: editing.pi, ri: editing.ri };
   editing = null;
   edOverlay.hidden = true;
+  edBehind.forEach(el => { el.inert = false; });
+  return was;
+}
+// KLK-151: 利用者が閉じたとき（×・Esc・背景）だけ、開いた元の四角へ戻す。
+// 四角は微調整のたびに作り直されるので、data-p・data-r で探し直す
+function closeEditorByUser(defer) {
+  const was = closeEditor();
+  if (!was) return;
+  const back = () => {
+    const sw = document.querySelector(`#output .sw[data-p="${was.pi}"][data-r="${was.ri}"]`);
+    if (sw) sw.focus();
+  };
+  if (!defer) { back(); return; }
+  // 背景を押したときは直後の mousedown でフォーカスが body へ外れるので遅らせる。
+  // その間に開き直された・別の場所へ移ったときは戻さない
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (editing === null && (a === null || a === document.body)) back();
+  }, 0);
 }
 function syncEditorSliders() {
   const c = currentPatterns[editing.pi][editing.key];
@@ -2432,11 +2478,11 @@ document.getElementById('edReset').addEventListener('click', () => {
   paintOutput();
   refreshEditorUI();
 });
-document.getElementById('edClose').addEventListener('click', closeEditor);
+document.getElementById('edClose').addEventListener('click', () => closeEditorByUser(false));
 // 背景で「押し始めた」ときだけ閉じる。click判定だと、スライダーをドラッグして
 // モーダル外で指を離した場合に背景クリック扱いになり、誤って閉じてしまう。
-edOverlay.addEventListener('pointerdown', (e) => { if (e.target === edOverlay) closeEditor(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEditor(); });
+edOverlay.addEventListener('pointerdown', (e) => { if (e.target === edOverlay) closeEditorByUser(true); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEditorByUser(false); });
 
 buildColors();
 buildAccentFams();

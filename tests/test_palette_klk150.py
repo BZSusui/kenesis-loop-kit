@@ -115,10 +115,12 @@ class TestKLK150Static(unittest.TestCase):
         self.assertNotIn("outline", val)
 
     def test_t3_focus_visible_only_on_chip(self):
+        # KLK-151 で色の四角（.sw:focus-visible）を足した。それ以外（ボタン・summary 等）へは広げない
         sels = [s.strip() for sel, _ in rules() for s in sel.split(",") if ":focus-visible" in s]
         self.assertTrue(sels, ":focus-visible の規則が1つも無い")
-        others = [s for s in sels if not s.startswith(".chip")]
-        self.assertEqual(others, [], ":focus-visible が .chip 以外に広がっている: %r" % others)
+        others = [s for s in sels if not s.startswith(".chip") and s != ".sw:focus-visible"]
+        self.assertEqual(others, [],
+                         ":focus-visible が .chip と .sw:focus-visible（KLK-151）以外に広がっている: %r" % others)
 
     def test_t4_contrast(self):
         accent = css_var("accent")
