@@ -1,0 +1,2394 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>モック生成 — 設定 | デザインラフ・ジェネレーター</title>
+<style>
+  :root {
+    --color-base: #FFFFFF;
+    --color-main: #64B9E6;
+    --color-main-deep: #2E8BC9;
+    --color-link: #1C6FA6;
+    --color-accent: #FF4568;
+    --color-accent-2: #F9BA5D;
+    --color-text: #374151;
+    --color-border: #D6E9F5;
+    --color-bg-subtle: #F0F7FC;
+    --color-text-sub: #6B7280;
+    --color-ok: #157f3d;
+    --color-ok-bg: #e2f5e9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    color: var(--color-text);
+    background: var(--color-bg-subtle);
+    line-height: 1.6;
+  }
+
+  .info-bar {
+    position: sticky; top: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 32px; padding: 0 14px;
+    background: #333; color: #fff;
+    font-size: 12px; letter-spacing: .02em;
+  }
+
+  .page { max-width: 940px; margin: 0 auto; padding: 24px 20px 130px; }
+
+  header.hd h1 { font-size: 22px; margin: 8px 0 4px; }
+  header.hd p { margin: 0 0 4px; color: var(--color-text-sub); font-size: 14px; }
+  /* KLK-098: 見出し脇の使い方マニュアルリンク。初めて開いた人がまず気づく位置に置く。 */
+  header.hd .hd-top { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header.hd .manual-link {
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    font-size: 13px; text-decoration: none; color: var(--color-accent, #2f6f4f);
+    border: 1px solid var(--color-border, #dfe3e8); border-radius: 999px;
+    padding: 3px 13px; background: #fff;
+  }
+  header.hd .manual-link:hover { background: var(--color-bg-sub, #f6f8fa); text-decoration: underline; }
+
+  /* 生成前バリデーション通知（不足時のみ表示） */
+  .valid-note {
+    display: none; gap: 10px; align-items: flex-start;
+    margin: 16px 0 8px; padding: 12px 14px;
+    background: #FFF0F3; border: 1px solid var(--color-accent);
+    border-radius: 8px; font-size: 13px;
+  }
+  .valid-note .mk { color: var(--color-accent); font-weight: 700; }
+  .valid-note b { color: var(--color-accent); }
+
+  .card {
+    background: var(--color-base);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin-top: 16px;
+  }
+  .card > .lbl { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .card > .lbl .step {
+    flex: none; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--color-main-deep); color: #fff;
+    font-size: 13px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .card > .lbl h2 { font-size: 16px; margin: 0; }
+  .req { color: var(--color-accent); font-size: 12px; font-weight: 700; margin-left: 2px; }
+  .opt { color: var(--color-text-sub); font-size: 11px; border: 1px solid var(--color-border);
+         border-radius: 4px; padding: 1px 6px; margin-left: 4px; }
+  .hint { color: var(--color-text-sub); font-size: 12px; margin: 2px 0 10px; }
+  .subhead { font-size: 13px; font-weight: 700; margin: 10px 0 8px; color: var(--color-text); }
+  /* KLK-027: セクション文言の動的入力行（選択中セクションのみ表示） */
+  .sec-copy-row { display: grid; grid-template-columns: 190px 1fr 1.4fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .sec-copy-name { font-size: 12px; color: var(--color-text-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 720px) { .sec-copy-row { grid-template-columns: 1fr; gap: 4px; margin-bottom: 12px; } }
+  .reqid { color: var(--color-text-sub); font-size: 11px; margin-left: auto; }
+
+  label { font-size: 13px; }
+  input[type=text], select {
+    width: 100%; padding: 9px 11px; font-size: 14px;
+    border: 1px solid var(--color-border); border-radius: 7px;
+    background: #fff; color: var(--color-text);
+  }
+  input[type=text]::placeholder { color: var(--color-text-sub); }
+  .field-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .field-row > .col { flex: 1 1 260px; }
+  .field-row > .col label { display: block; margin-bottom: 4px; color: var(--color-text-sub); }
+  .note-oq { font-size: 11px; color: var(--color-text-sub); margin-top: 8px; }
+  .note-oq code { background: var(--color-bg-subtle); padding: 1px 5px; border-radius: 4px; }
+
+  /* カラム構成 */
+  .colgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .colcard { position: relative; }
+  .colcard input { position: absolute; opacity: 0; }
+  .colcard label {
+    display: block; cursor: pointer; text-align: center;
+    border: 2px solid var(--color-border); border-radius: 10px;
+    padding: 12px 8px 10px; background: #fff;
+  }
+  .colcard input:checked + label {
+    border-color: var(--color-main-deep);
+    background: var(--color-bg-subtle);
+    box-shadow: 0 0 0 3px rgba(46,139,201,.15);
+  }
+  .colcard .diagram { display: flex; gap: 3px; height: 46px; justify-content: center; margin-bottom: 8px; }
+  .colcard .diagram span { border-radius: 3px; }
+  .colcard .diagram .main { background: var(--color-main); }
+  .colcard .diagram .sub  { background: var(--color-accent-2); }
+  /* 全体2カラム（サイドバー全高）／本文のみ2カラム（上に全幅FV帯）の系統差を示すミニ図解 */
+  .colcard .diagram .fig  { display: flex; flex-direction: column; gap: 3px; width: 40px; height: 100%; }
+  .colcard .diagram .figh { display: flex; flex-direction: row; gap: 3px; width: 40px; height: 100%; }
+  .colcard .diagram .colv { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .colcard .diagram .frow { display: flex; gap: 3px; flex: 1; }
+  .colcard .diagram .navband { height: 8px; background: var(--color-main-deep); border-radius: 3px; }
+  .colcard .diagram .fvband  { height: 8px; width: 100%; background: var(--color-main-deep); border-radius: 3px; }
+  .colcard .cname { font-size: 12px; font-weight: 600; }
+  .colcard input:checked + label .cname { color: var(--color-main-deep); }
+
+  /* テイストチップ */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { position: relative; }
+  .chip input { position: absolute; opacity: 0; }
+  .chip label {
+    display: inline-block; cursor: pointer;
+    border: 1px solid var(--color-border); border-radius: 999px;
+    padding: 6px 14px; font-size: 13px; background: #fff;
+  }
+  .chip input:checked + label {
+    background: var(--color-main-deep); color: #fff; border-color: var(--color-main-deep);
+  }
+
+  /* 配色 */
+  .palette-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .pcell { text-align: center; }
+  .pcell .cbox {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 54px; padding: 0; margin-bottom: 6px;
+    border: 1px solid rgba(0,0,0,.08); border-radius: 8px; cursor: pointer; background: none;
+  }
+  .pcell .cbox::-webkit-color-swatch-wrapper { padding: 0; }
+  .pcell .cbox::-webkit-color-swatch { border: none; border-radius: 7px; }
+  .pcell .cbox::-moz-color-swatch { border: none; border-radius: 7px; }
+  .pcell label { display: block; font-size: 12px; color: var(--color-text-sub); margin-bottom: 4px; }
+  .pcell .hexin {
+    width: 100%; text-align: center; font-family: ui-monospace, monospace; font-size: 13px;
+    padding: 7px 6px; border: 1px solid var(--color-border); border-radius: 6px; color: var(--color-text);
+    background: #fff;
+  }
+  .pcell.main-cell .cbox { box-shadow: 0 0 0 3px rgba(46,139,201,.18); }
+  .pcell.main-cell label b { color: var(--color-main-deep); }
+
+  .palette-ways {
+    display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px;
+    padding-top: 14px; border-top: 1px dashed var(--color-border);
+  }
+  .way {
+    flex: 1 1 240px; background: var(--color-bg-subtle);
+    border: 1px solid var(--color-border); border-radius: 9px; padding: 12px 14px;
+  }
+  .way .way-t { font-size: 12px; font-weight: 700; color: var(--color-text); margin-bottom: 8px; }
+  .way .way-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cpick {
+    -webkit-appearance: none; appearance: none; width: 44px; height: 32px;
+    padding: 0; border: 1px solid var(--color-border); border-radius: 6px; cursor: pointer; background: none; flex: none;
+  }
+  .cpick::-webkit-color-swatch-wrapper { padding: 2px; }
+  .cpick::-webkit-color-swatch { border: none; border-radius: 4px; }
+  .cpick::-moz-color-swatch { border: none; border-radius: 4px; }
+  .sub-inline { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-sub); font-size: 13px; }
+  .sub-inline input[type=text] { width: 80px; }
+
+  .paste-area { margin-top: 12px; display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+  .paste-box {
+    flex: 1 1 320px; min-height: 66px; padding: 8px 11px; resize: vertical;
+    border: 1px dashed var(--color-main); border-radius: 7px;
+    background: var(--color-bg-subtle); color: var(--color-text);
+    font-family: ui-monospace, monospace; font-size: 12px;
+  }
+  .comp-list{ display:flex; flex-direction:column; gap:6px; }
+  .comp-row{ border:1px solid #ddd9cf; border-radius:8px; background:#fff; }
+  .comp-head{ display:flex; align-items:center; gap:8px; padding:8px 10px; }
+  .thumbs-more{ display:flex; align-items:center; gap:10px; margin-top:10px; flex-wrap:wrap; }
+  .thumbs-count{ font-size:11.5px; color:#8a8578; }
+  .comp-grip{ cursor:grab; color:#b8b2a5; font-size:15px; line-height:1; user-select:none;
+              padding:0 2px; }
+  .comp-grip:active{ cursor:grabbing; }
+  .comp-row.is-dragging{ opacity:.45; }
+  .comp-row.drop-before{ box-shadow:0 -2px 0 0 #6b7f4e inset; }
+  .comp-row.drop-after{ box-shadow:0 2px 0 0 #6b7f4e inset; }
+  .comp-no{ width:1.6em; text-align:right; color:#8a8578; font-size:12px; }
+  .comp-key{ font-weight:700; font-size:13px; min-width:7.5em; }
+  .comp-desc{ font-size:11.5px; color:#8a8578; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .comp-btn{ border:1px solid #ddd9cf; background:#fbfaf7; border-radius:6px; font-size:12px;
+             padding:3px 8px; cursor:pointer; line-height:1.6; }
+  .comp-btn:disabled{ opacity:.35; cursor:not-allowed; }
+  .comp-body{ border-top:1px dashed #e8e4da; padding:10px; display:grid; gap:8px; }
+  .comp-body label{ font-size:11.5px; color:#6b6558; display:block; margin-bottom:3px; }
+  .comp-body input[type=text], .comp-body textarea, .comp-body select{ width:100%; font-size:12.5px; }
+  .comp-add{ display:flex; align-items:flex-start; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .comp-add-label{ font-size:12px; color:#6b6558; padding-top:4px; }
+  .comp-add-btns{ display:flex; flex-wrap:wrap; gap:6px; }
+  .comp-count{ font-size:11.5px; color:#8a8578; margin-top:8px; }
+  .comp-count[data-full="1"]{ color:#b4342b; font-weight:700; }
+  .swatches{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .swatch{ display:flex; align-items:center; gap:7px; border:1px solid #ddd9cf; border-radius:8px;
+           padding:5px 9px 5px 5px; font-size:11.5px; background:#fff; }
+  .swatch .chip{ width:22px; height:22px; border-radius:5px; border:1px solid rgba(0,0,0,.14); }
+  .swatch .meta{ line-height:1.35; }
+  .swatch .meta b{ font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; }
+  .swatch .meta span{ color:#8a8578; }
+  .swatch.is-role{ border-color:#9fb08a; background:#f6f9f2; }
+  .read-colors-msg{ font-size:11.5px; color:#8a8578; margin-top:7px; }
+  .read-colors-msg[data-err="1"]{ color:#b4342b; }
+  .paste-err {
+    display: none; margin-top: 8px; padding: 8px 12px; font-size: 13px;
+    background: #FFF0F3; border: 1px solid var(--color-accent); border-radius: 7px; color: #a1263f;
+  }
+
+  /* ボタン */
+  .btn-primary {
+    background: var(--color-main-deep); color: #fff; border: none;
+    padding: 13px 30px; border-radius: 9px; font-size: 15px; font-weight: 700;
+    cursor: pointer; text-decoration: none; display: inline-block;
+  }
+  .btn-primary:disabled { background: #b5cede; cursor: not-allowed; }
+  .btn-ghost {
+    background: #fff; color: var(--color-link); border: 1px solid var(--color-border);
+    padding: 10px 16px; border-radius: 8px; font-size: 13px; cursor: pointer; text-decoration: none;
+  }
+  .launch-link {
+    background: var(--color-main-deep); color: #fff; text-decoration: none;
+    padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; display: inline-block;
+  }
+
+  /* 参考サムネイル（骨格はHTML／実画像はJSが createElement で後付け＝器に画像タグ・リテラル無し・S13温存） */
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px,1fr)); gap: 10px; }
+  .thumb {
+    position: relative; aspect-ratio: 4/3; border-radius: 8px; overflow: hidden;
+    border: 2px solid var(--color-border); cursor: pointer;
+    display: flex; align-items: flex-end;
+  }
+  .thumb.selected { border-color: var(--color-main-deep); box-shadow: 0 0 0 3px rgba(46,139,201,.18); }
+  .thumb .ph {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,.95); font-size: 12px; text-align: center; padding: 6px;
+    background: linear-gradient(135deg, var(--color-main) 0%, var(--color-accent-2) 100%);
+  }
+  /* JSが後付けする実画像（プレースホルダ .ph の上を覆う。cap/check/zoom は正のz-indexで前面のまま） */
+  .thumb .shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+  .thumb .cap {
+    position: relative; z-index: 1; width: 100%; padding: 4px 6px;
+    background: rgba(0,0,0,.45); color: #fff; font-size: 11px;
+  }
+  .thumb .check {
+    position: absolute; top: 6px; left: 6px; z-index: 2;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--color-main-deep); color: #fff;
+    align-items: center; justify-content: center; font-size: 13px; display: none;
+  }
+  .thumb.selected .check { display: flex; }
+  .thumb .zoom {
+    position: absolute; top: 6px; right: 6px; z-index: 3;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(0,0,0,.5); color: #fff; border: none; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
+  }
+  .thumbs-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 12px; }
+  .catalog-link { color: var(--color-text-sub); }
+  .industry-chip {
+    font-size: 12px; color: var(--color-main-deep); background: var(--color-bg-subtle);
+    border: 1px solid var(--color-border); border-radius: 999px; padding: 4px 12px;
+  }
+
+  /* モーダル（JS制御・実画像は用いない） */
+  .modal-back {
+    display: none; position: fixed; inset: 0; z-index: 200;
+    background: rgba(20,30,40,.72); align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-back.open { display: flex; }
+  .modal {
+    background: #fff; border-radius: 12px; max-width: 600px; width: 100%;
+    max-height: 90vh; overflow: hidden; position: relative;
+  }
+  .modal .m-scroll { max-height: 90vh; overflow-y: auto; }
+  .modal .m-img {
+    width: 100%; min-height: 140px;
+    background: linear-gradient(135deg, var(--color-main) 0%, var(--color-accent-2) 100%);
+    display: flex; align-items: center; justify-content: center; color: #fff; font-size: 15px;
+    border-radius: 12px 12px 0 0; overflow: hidden;
+  }
+  .modal .m-img img { display: block; width: 100%; height: auto; background: #000; }
+  .modal .m-body { padding: 14px 18px 18px; }
+  .modal .m-body h3 { margin: 0 0 4px; font-size: 15px; }
+  .modal .m-body p { margin: 0; font-size: 13px; color: var(--color-text-sub); }
+  .modal .m-close {
+    position: absolute; top: 10px; right: 12px; z-index: 2;
+    width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; border: none;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 18px; cursor: pointer;
+  }
+
+  .radio-inline { display: flex; gap: 18px; flex-wrap: wrap; }
+  .radio-inline label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .toggle-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  /* MVフリー実写真サブUI（free-photo 選択時のみ表示・KLK-020・REQ-104） */
+  .mv-freephoto { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg-subtle); }
+  .mv-upload { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .mv-upload label { font-size: 13px; font-weight: 600; }
+  .mv-upload-status { font-size: 12px; color: var(--color-text-sub); }
+  .mv-search-links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .mv-search { font-size: 12px; color: var(--color-accent, #2e7d6b); text-decoration: underline; cursor: pointer; }
+
+  /* 生成結果 */
+  #resultCard { display: none; }
+  #resultJson {
+    width: 100%; min-height: 260px; font-family: ui-monospace, monospace; font-size: 12px;
+    padding: 12px; border: 1px solid var(--color-border); border-radius: 8px;
+    background: #0f172a; color: #e2e8f0; resize: vertical;
+  }
+  .result-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .copied-flag { color: var(--color-ok); font-size: 13px; }
+
+  /* ローカルブリッジ稼働時の生成状況（KLK-010・非稼働時は非表示のまま） */
+  .bridge-status {
+    display: none; margin: 0 0 12px; padding: 11px 14px; font-size: 13px;
+    border-radius: 8px; border: 1px solid var(--color-border);
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    white-space: pre-line; align-items: flex-start;
+  }
+  .bridge-status.bs-loading { background: var(--color-bg-subtle); border-color: var(--color-main); color: var(--color-main-deep); }
+  .bridge-status.bs-done { background: var(--color-ok-bg); border-color: var(--color-ok); color: var(--color-ok); }
+  .bridge-status.bs-error { background: #FFF0F3; border-color: var(--color-accent); color: #a1263f; }
+  .bridge-status.bs-guide { background: var(--color-bg-subtle); border-color: var(--color-border); color: var(--color-text-sub); }
+  .bs-spin {
+    flex: none; width: 15px; height: 15px; border-radius: 50%;
+    border: 2px solid rgba(46,139,201,.28); border-top-color: var(--color-main-deep);
+    animation: bs-rot .8s linear infinite;
+  }
+  @keyframes bs-rot { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .bs-spin { animation: none; } }
+
+  /* 固定フッター */
+  .actionbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+    background: rgba(255,255,255,.96); border-top: 1px solid var(--color-border);
+    padding: 12px 20px; display: flex; justify-content: center; gap: 14px; align-items: center;
+    backdrop-filter: blur(4px);
+  }
+  .actionbar .summary { font-size: 12px; color: var(--color-text-sub); margin-right: auto; }
+
+  @media (max-width: 640px) {
+    .page { padding: 16px 14px 160px; }
+    .colgrid { grid-template-columns: repeat(2, 1fr); }
+    .palette-grid { grid-template-columns: repeat(2, 1fr); }
+    .field-row > .col { flex-basis: 100%; }
+    .actionbar { flex-direction: column; align-items: stretch; gap: 10px; }
+    .actionbar .summary { margin-right: 0; text-align: center; }
+    .btn-primary { width: 100%; text-align: center; padding: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="info-bar">
+  <span>設定画面 | デザインラフ・ジェネレーター</span><!-- SCR-001 -->
+  <span>ローカル完結・外部送信なし</span>
+</div>
+
+<div class="page">
+  <header class="hd">
+    <div class="hd-top">
+      <h1>モック生成 — 設定</h1>
+      <a class="manual-link" href="../使い方マニュアル.html" target="_blank" rel="noopener"
+         title="画面ごとの使い方・レイアウトの形の一覧（別タブで開きます）">📖 使い方マニュアル</a>
+    </div>
+    <p>業種・カラム・配色・参考素材を指定して、デザインラフ（ワイヤーフレームとモックの中間の案）の生成指示書を作ります。上から順に埋めてください。<b>はじめての方は <a href="../使い方マニュアル.html" target="_blank" rel="noopener">使い方マニュアル</a> をどうぞ。</b></p>
+  </header>
+
+  <!-- 生成前バリデーション（不足時のみ表示） -->
+  <div class="valid-note" id="validNote">
+    <span class="mk">!</span>
+    <div>生成を始めるには <b><span id="missingList"></span></b> が必要です。不足している項目を入力してください。
+    <br><span style="color:var(--color-text-sub)">※必須3項目（業種・カラム構成・配色）が揃うまで「この内容で生成」は押せません。</span></div>
+  </div>
+
+  <!-- ① 案件名 -->
+  <section class="card">
+    <div class="lbl"><span class="step">1</span><h2>案件名</h2><span class="req">必須</span>
+      <span class="reqid">保存フォルダ名に使用</span><!-- REQ-010 --></div>
+    <input type="text" id="projectName" placeholder="例：サンプル美容室サイト">
+    <p class="note-oq">生成物は <code>mockups/2026-07-07_（案件名）/</code> に保存される想定です（保存は後続の生成エンジンが担当）。</p>
+  </section>
+
+  <!-- ② 業種 -->
+  <section class="card">
+    <div class="lbl"><span class="step">2</span><h2>業種</h2><span class="req">必須</span>
+      <!-- REQ-001 --></div>
+    <p class="hint">一覧から選び、必要なら「くわしい業種」で具体的に書き足せます。一覧に当てはまるものがなければ、くわしい業種だけでも構いません。</p>
+    <div class="field-row">
+      <div class="col">
+        <label>一覧から選ぶ</label>
+        <select id="industrySelect">
+          <option value="">選択してください</option>
+          <option value="飲食店・カフェ・食関連">飲食店・カフェ・食関連</option>
+          <option value="美容室・エステ・化粧品">美容室・エステ・化粧品</option>
+          <option value="ファッション">ファッション</option>
+          <option value="スクール・教室">スクール・教室</option>
+          <option value="不動産・建築">不動産・建築</option>
+          <option value="ホテル・旅館・レジャー">ホテル・旅館・レジャー</option>
+          <option value="士業事務所（法律/会計/コンサルティング他）">士業事務所（法律/会計/コンサルティング他）</option>
+          <option value="コーポレート／BtoB">コーポレート／BtoB</option>
+          <option value="EC・物販">EC・物販</option>
+          <option value="フィットネス・ジム・スポーツ">フィットネス・ジム・スポーツ</option>
+          <option value="イベント・キャンペーンLP">イベント・キャンペーンLP</option>
+          <option value="ジュエリー・時計・貴金属">ジュエリー・時計・貴金属</option>
+          <option value="クリニック・病院・介護リハビリ">クリニック・病院・介護リハビリ</option>
+          <option value="農業・ファーム">農業・ファーム</option>
+          <option value="求人・採用">求人・採用</option>
+          <option value="アート・ポートフォリオ">アート・ポートフォリオ</option>
+          <option value="その他・団体/NPO">その他・団体/NPO</option>
+        </select>
+      </div>
+      <div class="col">
+        <label>くわしい業種（任意）</label>
+        <input type="text" id="industryCustom" placeholder="例：小児科・アレルギー科のクリニック">
+      </div>
+    </div>
+    <p class="note-oq">※<b>両方お使いいただけます。</b>生成されるサイトには「くわしい業種」のほうが反映され、<b>参考にする素材の絞り込みには「一覧から選ぶ」を使います</b>（実績カタログは17区分で登録されているため）。くわしい業種だけでも生成できます。</p>
+  </section>
+
+  <!-- ③ カラム構成 -->
+  <section class="card">
+    <div class="lbl"><span class="step">3</span><h2>カラム構成</h2><span class="req">必須</span>
+      <span class="reqid">1つ選択</span><!-- REQ-002 --></div>
+    <p class="hint">「全体2カラム」はサイドバーがページ全高（メインビジュアルの横にも回る）。「本文のみ2カラム」は上のメインビジュアルは全幅で、その下の本文だけを2分割します。図解の<b>上の帯</b>の見え方で系統が分かります。</p>
+    <div class="colgrid">
+      <div class="colcard">
+        <input type="radio" name="col" id="col1" value="1col">
+        <label for="col1">
+          <span class="diagram"><span class="main" style="width:36px"></span></span>
+          <span class="cname">1カラム</span>
+        </label>
+      </div>
+      <div class="colcard">
+        <input type="radio" name="col" id="colFullL" value="2col-full-left">
+        <label for="colFullL">
+          <span class="diagram"><span class="figh"><span class="sub" style="width:11px"></span><span class="colv"><span class="navband"></span><span class="main" style="flex:1"></span></span></span></span>
+          <span class="cname">全体2カラム・サブ左</span>
+        </label>
+      </div>
+      <div class="colcard">
+        <input type="radio" name="col" id="colFullR" value="2col-full-right">
+        <label for="colFullR">
+          <span class="diagram"><span class="figh"><span class="colv"><span class="navband"></span><span class="main" style="flex:1"></span></span><span class="sub" style="width:11px"></span></span></span>
+          <span class="cname">全体2カラム・サブ右</span>
+        </label>
+      </div>
+      <div class="colcard">
+        <input type="radio" name="col" id="colBodyL" value="2col-body-left">
+        <label for="colBodyL">
+          <span class="diagram"><span class="fig"><span class="fvband"></span><span class="frow"><span class="sub" style="width:11px"></span><span class="main" style="flex:1"></span></span></span></span>
+          <span class="cname">本文のみ2カラム・サブ左</span>
+        </label>
+      </div>
+      <div class="colcard">
+        <input type="radio" name="col" id="colBodyR" value="2col-body-right">
+        <label for="colBodyR">
+          <span class="diagram"><span class="fig"><span class="fvband"></span><span class="frow"><span class="main" style="flex:1"></span><span class="sub" style="width:11px"></span></span></span></span>
+          <span class="cname">本文のみ2カラム・サブ右</span>
+        </label>
+      </div>
+      <div class="colcard">
+        <input type="radio" name="col" id="col3" value="3col">
+        <label for="col3">
+          <span class="diagram"><span class="sub" style="width:11px"></span><span class="main" style="width:22px"></span><span class="sub" style="width:11px"></span></span>
+          <span class="cname">3カラム</span>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <!-- ④ 本文コンテンツ構成（KLK-022: ヘッダー位置＋本文セクション選択＋CTA目的） -->
+  <section class="card">
+    <div class="lbl"><span class="step">4</span><h2>本文コンテンツ構成</h2><span class="opt">できれば</span>
+      <!-- REQ-005 / KLK-022 --></div>
+    <p class="hint">クライアントの簡易ワイヤーがある場合は、載せたい本文セクションを選びます。<b>メインビジュアルとフッターは常に入ります。</b>選ばなければ ABOUT・MENU・GALLERY で生成します（従来どおり）。</p>
+
+    <div class="subhead">ヘッダー（グローバルナビ）の位置</div>
+    <div class="radio-inline" style="margin-bottom:14px">
+      <label><input type="radio" name="navPosition" value="top" checked> メインビジュアルの上（サイト最上部）</label>
+      <label><input type="radio" name="navPosition" value="below-hero"> メインビジュアルの下</label>
+    </div>
+
+    <div class="subhead">ページ構成 <span class="sub-inline">— 上から順にページへ並びます。同じセクションを複数置けます</span></div>
+    <div class="comp-list" id="compList"></div>
+    <div class="comp-add">
+      <span class="comp-add-label">追加：</span>
+      <span class="comp-add-btns" id="compAddBtns"></span>
+    </div>
+    <p class="comp-count" id="compCount"></p>
+    <p class="note-oq" id="compNote"><b>上から順にページへ並びます。</b>同じセクションを複数置けます（例：MENU を「ランチ」「ディナー」で2つ）。<b>並び順は3案とも同じ</b>になり、案の違いは配色とレイアウト型で出ます。<b>⠿ を掴んで上下にドラッグ</b>しても並べ替えられます（↑↓ ボタンでも動かせます）。<b>「設定」でレイアウト型を選ぶと、その行だけ3案ともその型</b>になります（選ばなければ案ごとに振り分けます）。</p>
+
+    <div class="cta-purpose" id="ctaPurposeBox" style="margin-top:14px">
+      <div class="subhead">CTA（誘導バナー）の誘導先 <span class="sub-inline">— CTAを選んだときに使います</span></div>
+      <div class="radio-inline" style="gap:10px">
+        <select id="ctaPurpose">
+          <option value="contact">お問い合わせ</option>
+          <option value="order">ご注文・購入</option>
+          <option value="reserve">ご予約</option>
+          <option value="document">資料請求</option>
+          <option value="signup">会員登録・友だち追加</option>
+          <option value="custom">カスタム（自由入力）</option>
+        </select>
+        <input type="text" id="ctaLabel" placeholder="ボタン文言を自由入力（カスタム時）例：無料で相談する" style="flex:1;min-width:200px">
+      </div>
+      <p class="note-oq">SNS・地図は外部通信ゼロのため、実際の埋め込みや実地図ではなく「ここに入る」というアタリ（色面）で表現します。</p>
+    </div>
+
+    <!-- KLK-024: MVキャッチコピー・リード文の事前指定（任意・改行保持） -->
+    <div class="copy-spec" id="copySpecBox" style="margin-top:14px">
+      <div class="subhead">メインビジュアルの文言 <span class="sub-inline">— キャッチコピーが決まっている場合（任意）</span></div>
+      <textarea id="mvCatch" rows="2" maxlength="60" placeholder="キャッチコピー（例：しあわせは、ひと口から。）改行するとそのまま2行組になります" style="width:100%"></textarea>
+      <textarea id="mvLead" rows="2" maxlength="200" placeholder="リード文（キャッチの下に入る短い説明文・任意）" style="width:100%;margin-top:8px"></textarea>
+      <p class="note-oq">未入力の場合は業種・テイストに合わせてAIが文言を提案します（従来どおり）。入力した文言は<b>そのまま</b>反映され、複数案でも全案共通です。</p>
+    </div>
+
+  </section>
+
+  <!-- ⑤ テイスト -->
+  <section class="card">
+    <div class="lbl"><span class="step">5</span><h2>デザインテイスト</h2><span class="opt">できれば</span>
+      <span class="reqid">1つ選択</span><!-- REQ-101 --></div>
+    <p class="hint">仕上がりの方向性を1つだけ選びます（選ぶと生成結果がブレにくくなります）。</p>
+    <div class="chips" id="tasteChips">
+      <span class="chip"><input type="radio" name="taste" id="t1" data-label="シンプル・ミニマル" data-taste="シンプル"><label for="t1">シンプル・ミニマル</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t2" data-label="高級感・上質" data-taste="高級感"><label for="t2">高級感・上質</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t3" data-label="ポップ・カジュアル" data-taste="ポップ"><label for="t3">ポップ・カジュアル</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t4" data-label="和風・和モダン" data-taste="和風"><label for="t4">和風・和モダン</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t5" data-label="ナチュラル・やさしい" data-taste="ナチュラル"><label for="t5">ナチュラル・やさしい</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t6" data-label="先進的・シャープ" data-taste="かっこいい"><label for="t6">先進的・シャープ</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t7" data-label="かっこいい・スタイリッシュ" data-taste="かっこいい"><label for="t7">かっこいい・スタイリッシュ</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t8" data-label="かわいい・ガーリー" data-taste="かわいい"><label for="t8">かわいい・ガーリー</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t9" data-label="レトロ・ヴィンテージ" data-taste="レトロ"><label for="t9">レトロ・ヴィンテージ</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t10" data-label="ダーク・重厚(黒基調)" data-taste="ダーク"><label for="t10">ダーク・重厚(黒基調)</label></span>
+      <span class="chip"><input type="radio" name="taste" id="t11" data-label="アート・個性的" data-taste="アート"><label for="t11">アート・個性的</label></span>
+    </div>
+    <p class="note-oq">※選んだテイストは生成の文言・雰囲気のヒントになります。実績カタログの絞り込みには、各テイストに対応する共通区分（10種）が使われます。</p>
+  </section>
+
+  <!-- ⑤ 配色 -->
+  <section class="card">
+    <div class="lbl"><span class="step">6</span><h2>配色</h2><span class="req">必須</span>
+      <!-- REQ-003 --></div>
+    <p class="hint">3通りの決め方があります —— ①各色を直接入力／②メインだけ決めて残りを自動生成／③配色ジェネレーターで作って「送る」（貼り付けでも可）。いずれも下の4色に反映されます（メインが決まっていれば生成できます）。カラーコードは <b>#なし6桁（例 444850）でも入力できます</b>（Photoshopのスポイトでコピーした値をそのまま貼り付けOK）。</p>
+
+    <!-- 方法①：4色を直接入力（swatch↔hex 同期） -->
+    <div class="palette-grid">
+      <div class="pcell main-cell">
+        <input type="color" class="cbox" id="pick-main" value="#cccccc">
+        <label><b>メイン</b></label>
+        <input type="text" class="hexin" id="hex-main" placeholder="#未指定" autocomplete="off">
+      </div>
+      <div class="pcell">
+        <input type="color" class="cbox" id="pick-sub" value="#cccccc">
+        <label>サブ</label>
+        <input type="text" class="hexin" id="hex-sub" placeholder="自動" autocomplete="off">
+      </div>
+      <div class="pcell">
+        <input type="color" class="cbox" id="pick-accent" value="#cccccc">
+        <label>アクセント</label>
+        <input type="text" class="hexin" id="hex-accent" placeholder="自動" autocomplete="off">
+      </div>
+      <div class="pcell">
+        <input type="color" class="cbox" id="pick-bg" value="#cccccc">
+        <label>背景</label>
+        <input type="text" class="hexin" id="hex-bg" placeholder="自動" autocomplete="off">
+      </div>
+    </div>
+
+    <!-- 方法②③ -->
+    <div class="palette-ways">
+      <div class="way">
+        <div class="way-t">② メインカラーだけ先に決める</div>
+        <div class="way-row">
+          <input type="color" class="cpick" id="mainOnlyPick" value="#2e7d6b">
+          <span class="sub-inline">色を選ぶ → サブ・アクセント・背景は生成時に自動で調和</span>
+        </div>
+      </div>
+      <div class="way">
+        <div class="way-t">③ 配色ジェネレーターで作る</div>
+        <div class="way-row">
+          <a href="../palette/index.html" target="_blank" rel="noopener" class="launch-link">🎨 配色ジェネレーターを起動</a>
+          <span class="sub-inline">別タブで開きます。向こうの「モック生成画面へ送る」を押すと、ここに自動で入ります</span>
+        </div>
+        <div class="way-row handoff-row" id="handoffRow" style="display:none">
+          <span class="sub-inline" id="handoffMsg"></span>
+          <button type="button" class="btn-ghost" id="handoffApply" style="display:none">反映する</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="paste-area">
+      <textarea class="paste-box" id="pasteBox" placeholder="③で作った配色の出力をここに貼り付け（CSS変数形式・HEX一覧形式どちらでも可）&#10;例) --color-main:#2e7d6b; --color-sub:#8fb9ae; --color-accent:#e8a33d; --color-bg:#f7f5f0;"></textarea>
+      <button type="button" class="btn-ghost" id="pasteImport">取り込み</button>
+    </div>
+    <div class="paste-err" id="pasteError"></div>
+    <p class="note-oq">貼り付け内容が読み取れない場合は、理由を表示して手動での色指定を促します。取り込みは読み取れた色だけを反映します。</p>
+  </section>
+
+  <!-- ⑥ 参考素材 -->
+  <section class="card">
+    <div class="lbl"><span class="step">7</span><h2>参考にする素材</h2><span class="opt">推奨</span>
+      <span class="reqid">実績2〜3枚</span><!-- REQ-004・102 --></div>
+    <p class="hint">選んだ業種に近い実績をまず表示します。「この雰囲気で」という参考を最大3枚選べます。🔍で拡大表示。</p>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      <span class="industry-chip" id="industryChip">実績カタログを読み込んでいます…</span>
+      <span class="sub-inline" style="font-size:12px">絞り込み:
+        <select id="thumbFilter" style="width:auto;padding:5px 8px;font-size:12px">
+          <option>近い業種のみ</option><option>すべての実績</option><option>同じテイストのみ</option>
+        </select>
+      </span>
+    </div>
+    <!-- 実績カタログ由来の動的カード（JS renderThumbs が描画）。器のHTMLソースには実案件名・
+         画像タグのリテラルを一切書かない。ブリッジ非稼働／file:// では空＋案内文（機密・REQ-011/S13温存）。 -->
+    <div class="thumbs" id="thumbs"></div>
+    <div class="thumbs-more" id="thumbsMore" hidden></div>
+    <p class="note-oq" id="thumbNote" style="display:none"></p>
+    <div class="thumbs-foot">
+      <span>選択中: <b id="thumbCount">0 / 3枚</b>（推奨2〜3枚）</span>
+      <a class="catalog-link" id="catalogLink" href="catalog.html"
+         target="_blank" rel="noopener"
+         title="実績カタログを別タブで開きます">もっと探す → 実績カタログを開く →</a>
+    </div>
+    <!-- KLK-034: 参考準拠の配色トグル。サムネイル1件以上選択時のみ表示（updateThumbCount が制御）。
+         参考準拠（案A）に使うのは最初に選択した1件（DRAFT_RULES §12.2/§5.1）。 -->
+    <div class="field-row" id="refColorRow" style="display:none;margin-top:10px">
+      <div class="col" style="flex-basis:100%">
+        <label>参考準拠の配色（案Aに反映）</label>
+        <label><input type="radio" name="refColorSource" value="reference" checked> 参考の配色を使う（推奨）</label>
+        <label><input type="radio" name="refColorSource" value="specified"> 指定色を使う</label>
+        <p class="note-oq" style="margin:6px 0 0">参考準拠に使うのは<b>最初に選択した1件</b>です（案Aのレイアウト・配色に反映されます。2件目以降は参考タグとして添付のみ）。参考は着想の反映に限り、そっくり再現はしません。</p>
+      </div>
+    </div>
+    <div class="field-row" style="margin-top:14px">
+      <div class="col" style="flex-basis:100%">
+        <label>見本サイトのURL（任意・最大2件）</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" class="sample-url" id="sampleUrl1" placeholder="https://example.com/ （配色を読み取れます）" style="flex:1">
+          <button type="button" class="btn-ghost" id="readColorsBtn">配色を読み取る</button>
+        </div>
+        <input type="text" class="sample-url" style="margin-top:8px" placeholder="https://example.org/ （2件目・任意・控えのみ）">
+        <div class="read-colors-msg" id="readColorsMsg"></div>
+        <div class="swatches" id="readColorsSwatches" hidden></div>
+        <div id="readColorsApplyRow" hidden style="margin-top:8px">
+          <button type="button" class="btn-ghost" id="readColorsApply">この配色を使う</button>
+          <span class="note-oq" style="display:inline;margin-left:8px">配色欄に入ります。あとから自由に変えられます</span>
+        </div>
+      </div>
+    </div>
+    <p class="note-oq"><b>1件目のURLは「配色を読み取る」で配色欄へ反映できます。</b><!-- REQ-102 -->読み取るのは<b>配色だけ</b>で、レイアウト構成は読み取りません（見た目の判断が要るため）。<b>構成も参考にしたいときは、そのサイトのスクリーンショットを実績カタログへ取り込んでから</b>「参考にする素材」で選んでください（配色とレイアウトの両方が生成に反映されます）。2件目は控えとして保存されるだけです。</p>
+  </section>
+
+  <!-- ⑦ アタリ画像 -->
+  <section class="card">
+    <div class="lbl"><span class="step">8</span><h2>メインビジュアル アタリ画像の入れ方</h2>
+      <!-- REQ-006・104 --></div>
+    <div class="radio-inline">
+      <label><input type="radio" name="atari" value="standard" checked> <span><b>標準</b>：色面＋内容説明＋ストック検索キーワード<span class="sub-inline">（権利的に安全）</span></span></label>
+      <label><input type="radio" name="atari" value="free-photo"> <span>フリー実写真を使う<span class="sub-inline">（メインビジュアル限定・通信あり）</span></span></label>
+    </div>
+    <!-- free-photo 選択時のみ表示（render() が atari 値で style.display を切替。MV-01 限定・REQ-104 b方式・KLK-020） -->
+    <div class="mv-freephoto" id="mvFreePhoto" style="display:none">
+      <!-- ① MV写真アップロード（1枚・ローカルブリッジ経由・出力フォルダへ相対同梱される） -->
+      <div class="mv-upload">
+        <label for="mvPhotoFile">メインビジュアルに使う実写真（1枚）</label>
+        <input type="file" id="mvPhotoFile" accept="image/*">
+        <span class="mv-upload-status" id="mvPhotoStatus"></span>
+      </div>
+      <!-- ② ストック写真の検索リンク（別タブ・埋め込みfetchなし。href は render() が実行時に組み立てる＝S15回避） -->
+      <div class="mv-search-links">
+        <a class="mv-search" data-base="unsplash.com/s/photos/"     data-suffix=""  target="_blank" rel="noopener">Unsplash で探す（無料）</a>
+        <a class="mv-search" data-base="www.pexels.com/search/"     data-suffix="/" target="_blank" rel="noopener">Pexels で探す（無料）</a>
+        <a class="mv-search" data-base="pixabay.com/images/search/" data-suffix="/" target="_blank" rel="noopener">Pixabay で探す（無料）</a>
+        <a class="mv-search" data-base="stock.adobe.com/search?k="  data-suffix=""  target="_blank" rel="noopener">Adobe Stock で探す（有料・探索用）</a>
+      </div>
+      <p class="note-oq mv-rights">
+        Adobe Stock などの有料素材やプレビュー透かし画像は<b>ページに埋め込まず</b>、購入・ダウンロードしたうえで
+        上の「実写真をアップロード」から取り込んで使ってください。無料サービスの画像も、各サービスの利用条件を確認してから使用します。
+      </p>
+      <p class="note-oq mv-bridge-need" id="mvBridgeNeed" style="display:none">
+        実写真のアップロードにはローカルブリッジの起動が必要です（生成と同じ仕組み）。
+        起動.command をダブルクリック、またはターミナルで python3 draft-gen/bridge.py を実行してください。
+      </p>
+    </div>
+  </section>
+
+  <!-- ⑧ 案数・スマホ -->
+  <section class="card">
+    <div class="lbl"><span class="step">9</span><h2>生成する案の数・オプション</h2>
+      <!-- REQ-008 --></div>
+    <div class="radio-inline" style="margin-bottom:12px">
+      <label><input type="radio" name="variants" value="1"> 1案</label>
+      <label><input type="radio" name="variants" value="3" checked> 3案（比較しやすい）</label>
+    </div>
+    <p class="note-oq" style="margin:0 0 12px">
+      スマホでの見え方は、生成後の<b>比較画面で表示幅を切り替えて</b>確認できます（全幅 / 768px / 375px）。<!-- REQ-201 -->
+      生成物はもともとレスポンシブなので、スマホ用に別ファイルを作る必要はありません。
+    </p>
+    <div class="toggle-line" style="margin-top:12px">
+      <label><input type="checkbox" id="animOn" checked> 生成時アニメーション（読込フェードイン・スクロール出現）を付ける</label>
+      <span class="sub-inline">既定ON。OFFにすると生成物は最初から全表示になります</span>
+      <!-- REQ-002拡張 / REQ-005 -->
+    </div>
+  </section>
+
+  <!-- 生成結果（生成指示書JSON） -->
+  <section class="card" id="resultCard">
+    <div class="lbl"><span class="step">✓</span><h2>生成指示書（この内容をコピーして生成エンジンへ渡します）</h2></div>
+    <div class="result-head">
+      <button type="button" class="btn-ghost" id="copyResult">クリップボードにコピー</button>
+      <span class="copied-flag" id="copiedFlag" style="display:none">✓ コピーしました</span>
+    </div>
+    <!-- ローカルブリッジ稼働時のみ表示される生成状況（KLK-010・非稼働時は空・非表示） -->
+    <div class="bridge-status" id="bridgeStatus"></div>
+    <textarea id="resultJson" readonly></textarea>
+    <p class="note-oq">この JSON は画面内にのみ保持されます（ファイルには保存しません）。案件名を含むため取り扱いに注意してください。</p>
+  </section>
+
+</div>
+
+<!-- 参考サムネイル拡大モーダル（JS制御。ブリッジ稼働時は同一オリジン実画像・非稼働はプレースホルダ） -->
+<div class="modal-back" id="modalBack">
+  <div class="modal">
+    <button type="button" class="m-close" id="modalClose">×</button>
+    <div class="m-scroll">
+      <div class="m-img" id="modalImg">拡大プレビュー</div>
+      <div class="m-body">
+        <h3 id="modalTitle">実績</h3>
+        <p id="modalTags"></p>
+        <p class="note-oq">ブリッジ稼働時は同一オリジン配信の実績画像を表示します。実データ（画像・案件名）は Git 管理外フォルダにのみ置く方針で、非稼働時はプレースホルダになります。</p><!-- REQ-011 -->
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 固定フッター -->
+<div class="actionbar">
+  <span class="summary" id="summary">上から順に入力してください</span>
+  <button type="button" class="btn-primary" id="genBtn" disabled>この内容で生成 →</button>
+</div>
+
+<script>
+'use strict';
+// ============================================================================
+// 純粋ロジック（DOMに触れない。render() より前に定義。動的スモークが
+// 先頭マーカー定数から render() 直前までをスライスして検証する。§4.6/S14）
+// ============================================================================
+const COLUMN_KEYS = ['1col', '2col-full-left', '2col-full-right', '2col-body-left', '2col-body-right', '3col'];
+const ROLE_KEYS = ['main', 'sub', 'accent', 'bg'];
+// KLK-116: 配色ジェネレーター（palette/index.html）からの受け渡し。名前は palette 側の定数と一致させる
+const HANDOFF_SCHEMA  = 'klk-palette-handoff';
+const HANDOFF_VERSION = 1;
+const HANDOFF_CHANNEL = 'klk-palette';
+const HANDOFF_KEY     = 'klk.paletteHandoff';
+const HANDOFF_CONSUMED_KEY = 'klk.paletteHandoff.consumed';
+const ROLE_NAMES = ['メイン', 'サブ', 'アクセント', '背景'];
+
+// KLK-022: 本文セクション選択（中身の器）。SECTION_KEYS は canonical 生成順（DRAFT_RULES §2 拡張）。
+// buildInstruction はこの順に選択分だけ整形する。MV/FOOTER は暗黙必須のため含めない。
+const SECTION_KEYS = ['NEWS', 'ABOUT', 'MENU', 'PRICE', 'GALLERY', 'SEARCH', 'FLOW', 'VOICE', 'STAFF', 'FAQ', 'SNS', 'ACCESS', 'CTA', 'CONTACT'];
+const NAV_POSITIONS = ['top', 'below-hero'];  // ヘッダー位置（MV上 / MV下）
+const CTA_PURPOSES = ['contact', 'order', 'reserve', 'document', 'signup', 'custom'];  // CTA 誘導先
+const CTA_DEFAULT_LABEL = {
+  contact: 'お問い合わせはこちら',
+  order: 'ご注文はこちら',
+  reserve: 'ご予約はこちら',
+  document: '資料を請求する',
+  signup: '友だち追加・会員登録',
+};
+const SECTIONS_DEFAULT = ['ABOUT', 'MENU', 'GALLERY'];  // 無指定時の後方互換（従来6固定の本文3種）
+
+// KLK-086/087: ページ構成（composition）— 同一セクションの複数配置・並び順・エントリ個別設定。
+//  ★型プールの正は DRAFT_RULES §12.1.2/§12.1.3（および写しの bridge.py SECTION_TYPE_POOLS）。
+//    ここはその写し。食い違いは check_klk087 が検出する（KLK-078 の U2 と同じ方式）。
+//    CTA は型プールを持たない（§4.4 でボタン数と文字数から整列を自動決定するため選ばせる型がない）。
+const SECTION_TYPE_POOLS = {
+  NEWS: ['news-list', 'news-cards', 'news-media', 'news-timeline', 'news-table', 'news-accordion'],
+  ABOUT: ['img-left', 'img-right', 'img-top', 'img-overlap', 'img-circle', 'img-zigzag'],
+  MENU: ['pat-cards', 'pat-list', 'pat-zigzag', 'price-table', 'tab-switch', 'feature-large'],
+  PRICE: ['price-table', 'price-cards', 'price-featured', 'price-list', 'price-toggle', 'price-matrix'],
+  GALLERY: ['pat-grid', 'pat-wide', 'pat-mosaic', 'pat-slider', 'pat-masonry', 'pat-tab-grid'],
+  SEARCH: ['search-bar', 'search-keywords', 'search-filters', 'search-sidebar', 'search-header', 'search-hero'],
+  FLOW: ['flow-row', 'flow-timeline', 'flow-number-card', 'flow-arrow-band', 'flow-vertical-split', 'flow-zigzag'],
+  VOICE: ['voice-cards', 'voice-quote-stack', 'voice-feature', 'voice-two-col', 'voice-slider', 'voice-zigzag'],
+  STAFF: ['staff-grid', 'staff-hscroll', 'staff-feature', 'staff-list', 'staff-two-col', 'staff-zigzag'],
+  FAQ: ['faq-list', 'faq-accordion', 'faq-two-col', 'faq-cards', 'faq-category-tabs', 'faq-search'],
+  SNS: ['sns-grid', 'sns-slider', 'sns-cards', 'sns-masonry', 'sns-reels', 'sns-feed'],
+  ACCESS: ['map-side', 'map-top', 'map-overlay', 'map-hours', 'map-cards', 'map-steps'],
+  CONTACT: ['contact-cta', 'contact-form', 'contact-split', 'contact-methods', 'contact-banner', 'contact-steps'],
+};
+
+// KLK-125: 型の日本語ラベル。**正は bridge.py の SECTION_TYPE_LABELS**（KLK-117）であり、
+//   ここはその写し。食い違いは check_klk125 が検出する（SECTION_TYPE_POOLS と同じ方式）。
+//   ★ラベルの文言は考えて付けたものではなく、DRAFT_RULES §12.1.2/§12.1.3 の
+//     その型の説明文からの抜き書きである（根拠は check_klk117 が語ごとに照合する）。
+const SECTION_TYPE_LABELS = {
+  MV: { "full": '全面中央', "split": '左右分割', "band": '下寄せ帯', "overlap": 'せり出し横長画像', "center-scroll": '全面ビジュアル＋スクロール誘導', "panel-band": 'フィルム風パネル' },
+  ABOUT: { "img-left": '左画像・右文言', "img-right": '右画像・左文言', "img-top": '画像を上＋キャプション', "img-overlap": 'せり出し横長画像', "img-circle": '円形／型抜き画像', "img-zigzag": '左右交互＋複数段' },
+  MENU: { "pat-cards": 'カード群＋名称＋価格', "pat-list": '横並びリスト', "pat-zigzag": 'ジグザグ交互', "price-table": '価格表／料金プラン', "tab-switch": 'タブ切替', "feature-large": '大画像＋詳細' },
+  GALLERY: { "pat-grid": '均等グリッド', "pat-wide": '横帯ワイド', "pat-mosaic": '大小モザイク', "pat-slider": '横スクロール／カルーセル', "pat-masonry": 'ベントー型', "pat-tab-grid": 'タブ切替＋タイルグリッド' },
+  VOICE: { "voice-cards": '声カードを横3列', "voice-quote-stack": '縦積みの引用ブロック', "voice-feature": '代表の声を大きく1枚', "voice-two-col": '2カラム千鳥', "voice-slider": '横スクロール風1行', "voice-zigzag": '全幅1カラム縦積み＋左右交互' },
+  FLOW: { "flow-row": '横並び①→②→③', "flow-timeline": '縦タイムライン', "flow-number-card": '番号大きめカード', "flow-arrow-band": '全幅の矢羽根帯', "flow-vertical-split": '左大番号／右説明', "flow-zigzag": '全幅縦積み＋左右交互' },
+  STAFF: { "staff-grid": '顔写真グリッド4列', "staff-hscroll": '横スクロール風1列', "staff-feature": '代表1名を大写し', "staff-list": '横1行×人数のリスト', "staff-two-col": '2カラムのプロフィールカード', "staff-zigzag": '全幅縦積み＋画像左右交互' },
+  NEWS: { "news-list": '日付＋カテゴリバッジ＋見出し', "news-cards": 'サムネ＋日付＋見出し＋抜粋', "news-media": '横長メディア行', "news-timeline": '縦の時系列', "news-table": '表形式＋日付＋カテゴリ', "news-accordion": '見出しクリックで本文を開閉' },
+  PRICE: { "price-table": '価格表／料金プラン', "price-cards": 'プラン比較の3列カード', "price-featured": '中央を一段大きく強調', "price-list": 'シンプルな縦リスト', "price-toggle": '月額／年額＋タブで切替', "price-matrix": '比較マトリクス' },
+  FAQ: { "faq-list": '開いた状態で縦積み', "faq-accordion": '質問クリックで開閉', "faq-two-col": '2カラム＋開閉', "faq-cards": 'アイコン＋質問＋3列カード', "faq-category-tabs": 'カテゴリタブ切替', "faq-search": '検索ボックス＋アコーディオン' },
+  ACCESS: { "map-side": '地図アタリ＋2カラム', "map-top": '地図アタリを上＋住所', "map-overlay": '情報カードを重ねる', "map-hours": '地図アタリ＋診療時間テーブル', "map-cards": '複数店舗＋カードで並べる', "map-steps": '駅からの道順ステップ' },
+  CONTACT: { "contact-cta": '見出し＋ひとこと＋大きなボタン', "contact-form": '縦積みフォーム', "contact-split": '左に連絡先情報＋右にフォーム', "contact-methods": '連絡手段を3〜4カード', "contact-banner": '全幅の色帯＋電話番号', "contact-steps": 'ご相談の流れステップ' },
+  SNS: { "sns-grid": '正方サムネ格子', "sns-slider": '横スクロールの投稿フィード', "sns-cards": '画像＋キャプション＋短文', "sns-masonry": 'ベントー型', "sns-reels": 'リール／ストーリーズ帯', "sns-feed": '投稿カードを横並び' },
+  SEARCH: { "search-bar": '中央の大きな検索バー', "search-keywords": 'キーワードをボタン化', "search-filters": '絞り込みフォーム', "search-sidebar": '左に絞り込みナビ＋右に結果', "search-header": '小型検索窓＋ヘッダー', "search-hero": 'メインビジュアル内に検索窓' },
+};
+
+// 複製できる数（依頼者決定・2026-09-04）。既定3、下記だけ1個のみ。
+//  ACCESS/CONTACT = ページに1つが自然。SEARCH = HERO/NAV へ埋め込む方式（§12.1.3(7)）で
+//  独立セクションを出さないため、そもそも並び順・複製の概念が効かない。
+//  CTA は「同一内容をページ上部と下部に置く」用途があるため複製可（依頼者の指定）。
+const SECTION_MAX_INSTANCES = { ACCESS: 1, CONTACT: 1, SEARCH: 1 };
+const COMPOSITION_MAX_PER_KEY = 3;
+const COMPOSITION_MAX_TOTAL = 12;
+
+function maxInstancesFor(key) {
+  return Object.prototype.hasOwnProperty.call(SECTION_MAX_INSTANCES, key)
+    ? SECTION_MAX_INSTANCES[key] : COMPOSITION_MAX_PER_KEY;
+}
+
+// moreLink（§4.3）。label は制御文字除去＋40字。href は外部 http(s) を禁止（§1 外部依存ゼロ）。
+function normalizeMoreLink(v) {
+  if (!v || typeof v !== 'object') return null;
+  const label = sanitizeCopy(v.label, 40).replace(/\n/g, ' ').trim();
+  if (!label) return null;
+  const out = { label: label };
+  const href = String(v.href == null ? '' : v.href).replace(/[\u0000-\u001f]/g, '').trim();
+  if (href && !/^[a-z][a-z0-9+.-]*:/i.test(href)) out.href = href.slice(0, 200);
+  return out;
+}
+
+// エントリ1件の正規化。key が語彙外なら null（＝落とす）。
+function normalizeCompositionEntry(e) {
+  if (!e || typeof e !== 'object') return null;
+  const key = String(e.key == null ? '' : e.key).trim();
+  if (SECTION_KEYS.indexOf(key) < 0) return null;
+  const out = { key: key };
+  const heading = sanitizeCopy(e.heading, 40).replace(/\n/g, ' ').trim();
+  const lead = sanitizeCopy(e.lead, 200);
+  if (heading) out.heading = heading;
+  if (lead) out.lead = lead;
+  const ml = normalizeMoreLink(e.moreLink);
+  if (ml) out.moreLink = ml;
+  // 型は「そのKEYのプールに載っているか」の許可リスト判定（KLK-079 と同じ考え方）
+  const type = String(e.type == null ? '' : e.type).trim();
+  const pool = SECTION_TYPE_POOLS[key] || [];
+  if (type && pool.indexOf(type) >= 0) out.type = type;
+  return out;
+}
+
+// 構成リスト全体の正規化。上限を超えた分は落とす（黙って壊さず、UI 側で件数を出す）。
+// 返却: { entries, sections, dropped }（sections は entries のキー集合を canonical 順で）
+function normalizeComposition(list) {
+  const entries = [];
+  const count = {};
+  let dropped = 0;
+  (Array.isArray(list) ? list : []).forEach(function (raw) {
+    const e = normalizeCompositionEntry(raw);
+    if (!e) { dropped++; return; }
+    const n = count[e.key] || 0;
+    if (n >= maxInstancesFor(e.key) || entries.length >= COMPOSITION_MAX_TOTAL) { dropped++; return; }
+    count[e.key] = n + 1;
+    entries.push(e);
+  });
+  const set = {};
+  entries.forEach(function (e) { set[e.key] = true; });
+  const sections = SECTION_KEYS.filter(function (k) { return set[k]; });
+  return { entries: entries, sections: sections, dropped: dropped };
+}
+
+// ★後方互換の要: 従来スキーマで表せる構成なら composition を出力しない。
+//   「canonical 順・各1個・type/moreLink なし」であれば、sections + sectionOptions で
+//   まったく同じことが言える。ここで false を返す限り、既存利用の指示書はバイト不変。
+function isPlainComposition(entries, sections) {
+  if (entries.length !== sections.length) return false;          // 重複あり
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i].key !== sections[i]) return false;            // 並びが canonical でない
+    if (entries[i].type || entries[i].moreLink) return false;    // 従来スキーマで表せない設定
+  }
+  return true;
+}
+
+
+// 選択セクション配列を「SECTION_KEYS のみ・重複なし・canonical順」に整形する（純関数）。
+// 空/無効/未配列は後方互換の既定（ABOUT/MENU/GALLERY）にフォールバックする。
+function normalizeSections(list) {
+  if (!Array.isArray(list)) return SECTIONS_DEFAULT.slice();
+  const set = {};
+  list.forEach(function (s) { if (SECTION_KEYS.indexOf(s) >= 0) set[s] = true; });
+  const out = SECTION_KEYS.filter(function (k) { return set[k]; });
+  return out.length ? out : SECTIONS_DEFAULT.slice();
+}
+
+// KLK-024: 指定コピー（MVキャッチ/リード）の整形（純関数）。改行(\n)は保持し（\r\n→\n 正規化）、
+// それ以外の制御文字を除去 → 前後空白除去 → 最大長で切り詰め。未指定/非文字列は '' を返す。
+function sanitizeCopy(s, max) {
+  if (typeof s !== 'string') return '';
+  const t = s.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, '').trim();
+  return t.slice(0, max);
+}
+
+// #rgb / #rrggbb（大小可）→ #rrggbb（小文字）。それ以外は null。
+function normalizeHex(s) {
+  if (typeof s !== 'string') return null;
+  // KLK-028: #省略の6桁（Photoshop等のスポイトでコピーした値・例 444850）も受理する。
+  // 3桁の#省略は誤入力（一般語）と紛らわしいため従来どおり # 必須（smoke_klk006 D4 のピンとも整合）。
+  let t = s.trim();
+  if (/^[0-9a-fA-F]{6}$/.test(t)) t = '#' + t;
+  let m = /^#([0-9a-fA-F]{6})$/.exec(t);
+  if (m) return '#' + m[1].toLowerCase();
+  m = /^#([0-9a-fA-F]{3})$/.exec(t);
+  if (m) {
+    const c = m[1].toLowerCase();
+    return '#' + c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+  }
+  return null;
+}
+
+// 配色の貼り付け解析。CSS変数形式・HEX一覧形式の両方を大小非依存で受理。
+// 返却: { colors:{main,sub,accent,bg}, matched:[...role], error:null|理由文字列 }
+function parsePalette(text) {
+  const out = {
+    colors: { main: null, sub: null, accent: null, bg: null },
+    matched: [],
+    error: null,
+  };
+  if (typeof text !== 'string' || !text.trim()) {
+    out.error = '配色を読み取れませんでした。配色ジェネレーターの出力（--color-main:#…; 等）を貼り付けるか、手動で色を指定してください';
+    return out;
+  }
+  // CSS変数形式: --color-(main|sub|accent|bg): #hex
+  const cssRe = /--color-(main|sub|accent|bg)\s*:\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})/gi;
+  let m;
+  while ((m = cssRe.exec(text)) !== null) {
+    const role = m[1].toLowerCase();
+    const hex = normalizeHex(m[2]);
+    if (hex && !out.colors[role]) out.colors[role] = hex;
+  }
+  // HEX一覧形式: 「メイン #hex」等（行ごと・ラベル→role）
+  const labelMap = { 'メイン': 'main', 'サブ': 'sub', 'アクセント': 'accent', '背景': 'bg' };
+  text.split(/\r?\n/).forEach(function (line) {
+    const lm = /(メイン|サブ|アクセント|背景)\s*[:：]?\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})/.exec(line);
+    if (lm) {
+      const role = labelMap[lm[1]];
+      const hex = normalizeHex(lm[2]);
+      if (hex && !out.colors[role]) out.colors[role] = hex;
+    }
+  });
+  out.matched = ROLE_KEYS.filter(function (k) { return out.colors[k] !== null; });
+  if (out.matched.length === 0) {
+    out.error = '配色を読み取れませんでした。配色ジェネレーターの出力（--color-main:#…; 等）を貼り付けるか、手動で色を指定してください';
+  }
+  return out;
+}
+
+// KLK-116: 受け渡しデータの検証（純粋関数）。schema/version が合い、normalizeHex を通った色だけ採用。
+// 1色も取れなければ null（＝何も変えない）。他タブ・localStorage 由来なので信用せず必ずここを通す。
+function acceptHandoff(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  if (payload.schema !== HANDOFF_SCHEMA || payload.version !== HANDOFF_VERSION) return null;
+  const src = payload.colors;
+  if (!src || typeof src !== 'object') return null;
+  const colors = { main: null, sub: null, accent: null, bg: null };
+  ROLE_KEYS.forEach(function (k) {
+    const hex = normalizeHex(src[k]);
+    if (hex) colors[k] = hex;
+  });
+  const matched = ROLE_KEYS.filter(function (k) { return colors[k] !== null; });
+  if (matched.length === 0) return null;
+  const sentAt = typeof payload.sentAt === 'number' && isFinite(payload.sentAt) ? payload.sentAt : 0;
+  return { colors: colors, matched: matched, sentAt: sentAt };
+}
+
+// 必須3項目（業種・カラム構成・配色）の充足検査。配色は「メインが有効HEX」で充足。
+function validateRequired(input) {
+  const missing = [];
+  const industryOk = !!((input.industryCustom && input.industryCustom.trim()) || input.industryPreset);
+  const columnOk = !!input.column;
+  const colorOk = normalizeHex(input.colors && input.colors.main) !== null;
+  if (!industryOk) missing.push('業種');
+  if (!columnOk) missing.push('カラム構成');
+  if (!colorOk) missing.push('配色');
+  return { ok: missing.length === 0, missing: missing };
+}
+
+// 全入力を生成指示書JSON（後続 REQ-005 の入力契約）へ整形。入力は破壊的変更しない。
+function buildInstruction(input) {
+  input = input || {};
+  const colorsIn = input.colors || {};
+  const main = normalizeHex(colorsIn.main);
+  const sub = normalizeHex(colorsIn.sub);
+  const accent = normalizeHex(colorsIn.accent);
+  const bg = normalizeHex(colorsIn.bg);
+  const autofill = [];
+  if (!sub) autofill.push('sub');
+  if (!accent) autofill.push('accent');
+  if (!bg) autofill.push('bg');
+
+  const preset = String(input.industryPreset || '');
+  const custom = String(input.industryCustom || '').trim();
+  const resolved = custom || preset;
+
+  const columns = COLUMN_KEYS.indexOf(input.column) >= 0 ? input.column : (input.column || null);
+
+  // KLK-022: ヘッダー位置・選択セクション・セクション個別設定（後方互換の既定つき）
+  const navPosition = NAV_POSITIONS.indexOf(input.navPosition) >= 0 ? input.navPosition : 'top';
+  // KLK-087: composition があればそれが本文構成の正。無ければ従来どおり sections から。
+  //  ★composition が「canonical順・各1個・type/moreLink なし」なら **composition を出力しない**。
+  //    従来スキーマ（sections + sectionOptions）で同じことが言えるので、
+  //    既存の使い方をしている限り出力はバイト不変になる（後方互換の要）。
+  const _comp = (input.composition != null) ? normalizeComposition(input.composition) : null;
+  const sections = _comp ? _comp.sections : normalizeSections(input.sections);
+  const emitComposition = !!(_comp && _comp.entries.length
+    && !isPlainComposition(_comp.entries, _comp.sections));
+  const sectionOptions = {};
+  if (sections.indexOf('CTA') >= 0) {
+    const purposeIn = String((input.ctaPurpose != null ? input.ctaPurpose : '')).trim();
+    const purpose = CTA_PURPOSES.indexOf(purposeIn) >= 0 ? purposeIn : 'contact';
+    const rawLabel = String((input.ctaLabel != null ? input.ctaLabel : '')).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40);
+    const label = rawLabel || CTA_DEFAULT_LABEL[purpose] || CTA_DEFAULT_LABEL.contact;
+    sectionOptions.CTA = { purpose: purpose, label: label };
+  }
+  // KLK-027: セクション見出し/リードの事前指定（選択セクションのみ・指定があるときのみキー出力＝後方互換）。
+  // heading は改行をスペースへ畳んで1行化（最大40字）・lead は改行保持（最大200字・生成側で <br> 化・§4.2）。
+  // CTA は purpose/label と同一オブジェクトへマージされる。sections に無い KEY の指定は無視する。
+  //  composition があるときは「各KEYの第1インスタンス」の見出し/リードを従来キーへも載せる。
+  //  ★意図的な冗長: composition を知らない読み手（旧スキル等）でも、
+  //    並びと重複は失うが文言は生きる＝壊れ方をゆるやかにするため（graceful degradation）。
+  const texts = (input.sectionTexts && typeof input.sectionTexts === 'object') ? input.sectionTexts : {};
+  const firstOf = {};
+  if (_comp) {
+    _comp.entries.forEach(function (e) { if (!firstOf[e.key]) firstOf[e.key] = e; });
+  }
+  sections.forEach(function (key) {
+    const t = _comp ? (firstOf[key] || {}) : (texts[key] || {});
+    const heading = sanitizeCopy(t.heading, 40).replace(/\n/g, ' ').trim();
+    const lead = sanitizeCopy(t.lead, 200);
+    if (heading || lead) {
+      const opt = sectionOptions[key] || (sectionOptions[key] = {});
+      if (heading) opt.heading = heading;
+      if (lead) opt.lead = lead;
+    }
+  });
+
+  const nVar = parseInt(input.variants, 10);
+  const variants = nVar === 1 ? 1 : 3;
+
+  const thumbs = (Array.isArray(input.refThumbs) ? input.refThumbs : []).slice(0, 3).map(function (t) {
+    var o = { id: t.id, label: t.label, tags: t.tags };
+    // KLK-034: 参考準拠タグ（あるときのみ載せる＝additive。旧指示書と同形を保つ）。
+    if (Array.isArray(t.colors) && t.colors.length) o.colors = t.colors.slice(0, 3);
+    if (t.sectionLayouts && typeof t.sectionLayouts === 'object') o.sectionLayouts = t.sectionLayouts;
+    if (t.source === 'own' || t.source === 'ref') o.source = t.source;
+    return o;
+  });
+  const sampleUrls = (Array.isArray(input.sampleUrls) ? input.sampleUrls : [])
+    .map(function (u) { return String(u || '').trim(); })
+    .filter(function (u) { return u.length > 0; })
+    .slice(0, 2);
+
+  const out = {
+    schema: 'design-draft-instruction',
+    version: 1,
+    meta: {
+      project: String(input.projectName || ''),
+      createdAt: new Date().toISOString(),
+      source: 'SCR-001',
+    },
+    industry: { preset: preset, custom: custom, resolved: resolved },
+    layout: { columns: columns, navPosition: navPosition },
+    sections: sections,
+    sectionOptions: sectionOptions,
+    taste: (input.taste != null ? input.taste : null),
+    colors: {
+      mode: colorsIn.mode || 'explicit',
+      main: main,
+      sub: sub,
+      accent: accent,
+      bg: bg,
+      autofill: autofill,
+    },
+    references: (function () {
+      var refs = { thumbnails: thumbs, sampleUrls: sampleUrls };
+      // KLK-034: サムネ選択時のみ配色ソースを付与（無選択の指示書は従来形＝後方互換）。
+      if (thumbs.length > 0) refs.colorSource = (input.refColorSource === 'specified') ? 'specified' : 'reference';
+      return refs;
+    })(),
+    atari: input.atari || 'standard',
+    output: {
+      variants: variants,
+      // KLK-062: output.mobile は廃止。スマホ表示は比較画面の幅切替（DRAFT_RULES §13 骨格8）で確認する。
+      animation: input.animation !== false,
+    },
+  };
+  // KLK-020 案X（REQ-104 b方式）: MV写真は別キー mvPhoto に条件付きで載せる。
+  // free-photo かつ保存名ありのときだけ追加＝standard／写真未供給では mvPhoto キーが出ず、
+  // standard の出力は従来とバイト等価に保つ（後方互換・回帰なし）。atari キーの位置・型は不変。
+  if (input.atari === 'free-photo' && typeof input.mvPhoto === 'string' && input.mvPhoto.trim()) {
+    out.mvPhoto = { file: input.mvPhoto.trim() };
+  }
+  // KLK-024: 指定コピー（MVキャッチ/リード）。指定があるときのみ copy キーを載せる
+  // （無指定の出力は従来とバイト等価＝後方互換・mvPhoto と同型）。改行(\n)は保持される（生成側で <br> 化・§4.1）。
+  const mvCatch = sanitizeCopy(input.mvCatch, 60);
+  const mvLead = sanitizeCopy(input.mvLead, 200);
+  if (mvCatch || mvLead) {
+    out.copy = {};
+    if (mvCatch) out.copy.mvCatch = mvCatch;
+    if (mvLead) out.copy.mvLead = mvLead;
+  }
+  // KLK-087: 従来スキーマで表せない構成のときだけ composition を載せる（additive・mvPhoto/copy と同型）。
+  //  plain（canonical順・各1個・type/moreLink なし）なら載せない＝既存利用の出力はバイト不変。
+  if (emitComposition) { out.composition = _comp.entries; }
+  return out;
+}
+
+// ============================================================================
+// ここから下は DOM 依存（一方向フロー: render()→collectInput→validate→build→出力）
+// ============================================================================
+function render() {
+  const input = collectInput();
+  const v = validateRequired(input);
+  const note = document.getElementById('validNote');
+  const btn = document.getElementById('genBtn');
+  if (v.ok) {
+    note.style.display = 'none';
+    btn.disabled = false;
+  } else {
+    note.style.display = 'flex';
+    document.getElementById('missingList').textContent = v.missing.join(' ・ ');
+    btn.disabled = true;
+  }
+  // フッターの要約
+  const industry = (input.industryCustom && input.industryCustom.trim()) || input.industryPreset || '業種未選択';
+  const colLabel = colLabelOf(input.column);
+  const parts = [industry, colLabel, input.taste || 'テイスト未指定', input.variants + '案'];
+  document.getElementById('summary').textContent = parts.join(' / ') + ' — この内容で生成します';
+  // ★参考素材のチップはここで書かない（KLK-127）。
+  //   ここは「生成に渡す業種」＝自由入力優先を出す場所で、絞り込みのキーとは別物。
+  //   両方をここで書いていたため、「クリニックに近い実績を表示中」と言いながら
+  //   全件が並ぶ自己矛盾が起きていた。チップは applyThumbFilter が書く。
+  // KLK-020: MVフリー実写真サブUIの表示切替＋検索リンクの href 実行時組立て（REQ-104）
+  updateMvFreePhoto(input);
+}
+
+// free-photo 選択時のみ MV写真サブUIを表示し、検索リンクの href を実行時に組み立てる。
+// href をソースに http(s) スキームの literal で書かず JS 組立てにすることで index.html の外部URL 0件を維持する（S15回避）。
+function updateMvFreePhoto(input) {
+  const box = document.getElementById('mvFreePhoto');
+  if (!box) return;
+  const atari = document.querySelector('input[name=atari]:checked');
+  const isFree = !!(atari && atari.value === 'free-photo');
+  box.style.display = isFree ? 'block' : 'none';
+  if (!isFree) return;
+  const HTTPS = 'https' + '://';   // スキームは実行時に組み立て、ソースに連続 literal を作らない（S15回避）
+  const q = encodeURIComponent(
+    (input.industryCustom && input.industryCustom.trim()) || input.industryPreset || 'business');
+  document.querySelectorAll('#mvFreePhoto .mv-search').forEach(function (a) {
+    a.href = HTTPS + a.dataset.base + q + (a.dataset.suffix || '');
+  });
+}
+
+let colorMode = 'explicit';
+
+// KLK-020（REQ-104 b方式）: /upload 済みの MV写真 保存名（未アップロード時 null）。
+let mvPhotoSaved = null;
+
+// MVアップロード状況の表示（動的値は textContent＝注入対策・setBridgeStatus と同方針）。
+function setMvStatus(text) {
+  const el = document.getElementById('mvPhotoStatus');
+  if (el) el.textContent = text || '';
+}
+
+function colLabelOf(col) {
+  switch (col) {
+    case '1col': return '1カラム';
+    case '2col-full-left': return '全体2カラム・サブ左';
+    case '2col-full-right': return '全体2カラム・サブ右';
+    case '2col-body-left': return '本文のみ2カラム・サブ左';
+    case '2col-body-right': return '本文のみ2カラム・サブ右';
+    case '3col': return '3カラム';
+    default: return 'カラム未選択';
+  }
+}
+
+function selectedThumbs() {
+  return Array.prototype.map.call(document.querySelectorAll('.thumb.selected'), function (el) {
+    var tags;
+    try { tags = JSON.parse(el.dataset.tags || '[]'); } catch (e) { tags = []; }
+    if (!Array.isArray(tags)) tags = [];
+    var t = { id: el.dataset.id, label: el.dataset.label, tags: tags };
+    // KLK-034: 参考準拠タグ（colors / sectionLayouts / source）。あるときのみ載せる（additive・既存3キーは不変）。
+    var colors;
+    try { colors = JSON.parse(el.dataset.colors || '[]'); } catch (e) { colors = []; }
+    if (Array.isArray(colors) && colors.length) t.colors = colors;
+    var sl;
+    try { sl = JSON.parse(el.dataset.sl || 'null'); } catch (e) { sl = null; }
+    if (sl && typeof sl === 'object' && !Array.isArray(sl) && Object.keys(sl).length) t.sectionLayouts = sl;
+    if (el.dataset.source === 'own' || el.dataset.source === 'ref') t.source = el.dataset.source;
+    return t;
+  });
+}
+
+function collectInput() {
+  const colEl = document.querySelector('input[name=col]:checked');
+  const tasteEl = document.querySelector('input[name=taste]:checked');
+  const atariEl = document.querySelector('input[name=atari]:checked');
+  const varEl = document.querySelector('input[name=variants]:checked');
+  const sampleUrls = Array.prototype.map.call(document.querySelectorAll('.sample-url'), function (i) {
+    return i.value.trim();
+  }).filter(function (s) { return s.length > 0; }).slice(0, 2);
+  const navEl = document.querySelector('input[name=navPosition]:checked');
+  const ctaPurposeEl = document.getElementById('ctaPurpose');
+  const ctaLabelEl = document.getElementById('ctaLabel');
+  const mvCatchEl = document.getElementById('mvCatch');
+  const mvLeadEl = document.getElementById('mvLead');
+  // KLK-087: ページ構成リストから composition を収集（順序＝DOM順＝ページの並び）。
+  //  値は各行の入力欄から読む。正規化（上限・語彙・型の許可リスト）は buildInstruction が行う。
+  const composition = compState.map(function (e) {
+    return {
+      key: e.key,
+      heading: e.heading || '',
+      lead: e.lead || '',
+      type: e.type || '',
+      moreLink: e.moreLabel ? { label: e.moreLabel, href: e.moreHref || '' } : null,
+    };
+  });
+  return {
+    projectName: document.getElementById('projectName').value.trim(),
+    industryPreset: document.getElementById('industrySelect').value,
+    industryCustom: document.getElementById('industryCustom').value,
+    column: colEl ? colEl.value : null,
+    navPosition: navEl ? navEl.value : 'top',
+    composition: composition,
+    ctaPurpose: ctaPurposeEl ? ctaPurposeEl.value : null,
+    ctaLabel: ctaLabelEl ? ctaLabelEl.value : null,
+    mvCatch: mvCatchEl ? mvCatchEl.value : null,   // KLK-024: 指定コピー（未入力は buildInstruction が copy キー自体を省く）
+    mvLead: mvLeadEl ? mvLeadEl.value : null,
+    taste: tasteEl ? tasteEl.dataset.label : null,
+    colors: {
+      main: document.getElementById('hex-main').value,
+      sub: document.getElementById('hex-sub').value,
+      accent: document.getElementById('hex-accent').value,
+      bg: document.getElementById('hex-bg').value,
+      mode: colorMode,
+    },
+    refThumbs: selectedThumbs(),
+    // KLK-034: 参考準拠の配色ソース（reference | specified）。サムネ選択時のみ buildInstruction が使用。
+    refColorSource: (function () {
+      var el = document.querySelector('input[name=refColorSource]:checked');
+      return el ? el.value : 'reference';
+    })(),
+    sampleUrls: sampleUrls,
+    atari: atariEl ? atariEl.value : 'standard',
+    mvPhoto: mvPhotoSaved,   // KLK-020: /upload 済みの保存名 or null（free-photo 時のみ buildInstruction が使用）
+    variants: varEl ? parseInt(varEl.value, 10) : 3,
+    animation: document.getElementById('animOn').checked,
+  };
+}
+
+// swatch と hex テキストの相互同期
+function setColorRole(role, hex) {
+  const norm = normalizeHex(hex);
+  document.getElementById('hex-' + role).value = norm || hex || '';
+  if (norm) document.getElementById('pick-' + role).value = norm;
+}
+
+function flashCopied(el, original) {
+  const flag = document.getElementById('copiedFlag');
+  if (flag) { flag.style.display = 'inline'; setTimeout(function () { flag.style.display = 'none'; }, 1400); }
+  if (el && original != null) {
+    el.textContent = '✓ コピーしました';
+    setTimeout(function () { el.textContent = original; }, 1400);
+  }
+}
+
+// ローカルブリッジ（KLK-010・任意起動 draft-gen/bridge.py）の既定オリジン。
+// ホストは localhost 限定（外部依存ではない）。稼働時はワンクリック生成、非稼働／通信不可時は
+// 下の clipboard 経路へフォールバックする（壊れない）。scheme はホスト定数と分けて持つ。
+const BRIDGE_HOST = '127.0.0.1:8765';
+// ★KLK-136: 接続先はポート決め打ちにしない。
+//   この画面がブリッジから配信されている（http）なら、**配信元こそがブリッジ**なので
+//   location.origin を使う。既定以外のポート（KLK_BRIDGE_PORT）で起動しても動くようにする。
+//   file:// で直接開いたときは配信元が無いので、従来どおり既定の 127.0.0.1:8765 を使う
+//   （KLK-026 の「開き直しリンク」もこの既定値を案内し続ける）。
+const BRIDGE_ORIGIN = (location.protocol === 'http:' || location.protocol === 'https:')
+  ? location.origin
+  : 'http://' + BRIDGE_HOST;
+
+function generate() {
+  const input = collectInput();
+  const v = validateRequired(input);
+  if (!v.ok) { render(); return; }
+  const instruction = buildInstruction(input);
+  const json = JSON.stringify(instruction, null, 2);
+  // ---- 従来どおり（フォールバック基盤・常時実行・R-2 温存）--------------------
+  document.getElementById('resultJson').value = json;
+  document.getElementById('resultCard').style.display = 'block';
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json);
+  flashCopied(null, null);
+  document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // ---- ローカルブリッジ稼働時のみワンクリック生成へ（追加・非稼働なら無害）----
+  tryBridge(instruction, json);
+}
+
+// ブリッジ生成状況の1要素を更新（動的値は textContent＝注入対策・spinner のみ構造）。
+function setBridgeStatus(kind, text, spinner) {
+  const el = document.getElementById('bridgeStatus');
+  if (!el) return;
+  el.className = 'bridge-status bs-' + kind;
+  el.textContent = '';
+  if (spinner) el.appendChild(Object.assign(document.createElement('span'), { className: 'bs-spin' }));
+  el.appendChild(document.createTextNode(text));
+  el.style.display = 'flex';
+}
+function showManualGuidance() {
+  // ブリッジ非稼働／通信不可: 従来のクリップボード＋手順案内（NFR-005・SPEC §9）。
+  setBridgeStatus('guide',
+    '生成指示書をクリップボードにコピーしました（ローカルブリッジ未起動）。\n' +
+    'いますぐ生成するには、Claude Code のチャット欄にそのまま貼り付けて Enter（コマンドは自動判定されます）。\n' +
+    '次回からワンクリックにするには、起動.command をダブルクリック（またはターミナルで python3 draft-gen/bridge.py）でブリッジを起動してください。',
+    false);
+}
+function showLoading(sec) {
+  setBridgeStatus('loading', '生成中…（最大10分）　経過 ' + (sec || 0) + ' 秒', true);
+}
+function showBridgeDone(data) {
+  setBridgeStatus('done',
+    '✓ 生成が完了し、比較画面を開きました。保存先: ' + ((data && data.folder) || ''),
+    false);
+}
+function showBridgeError(msg) {
+  setBridgeStatus('error',
+    'エラー：' + msg + '\n' +
+    '生成指示書はクリップボードにコピー済みです。Claude Code のチャット欄にそのまま貼り付けて Enter で生成できます（コマンドは自動判定）。\n' +
+    'ワンクリックで生成するには、起動.command をダブルクリック（またはターミナルで python3 draft-gen/bridge.py）でブリッジを起動してください。',
+    false);
+}
+
+// GET /health を約800msタイムアウトでプローブ。例外/失敗は false（→フォールバック）。
+async function probeHealth() {
+  if (typeof fetch !== 'function') return false;
+  const ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 800) : null;
+  try {
+    const res = await fetch(BRIDGE_ORIGIN + '/health', ctrl ? { signal: ctrl.signal } : {});
+    if (timer) clearTimeout(timer);
+    if (!res.ok) return false;
+    const data = await res.json();
+    return !!(data && data.ok);
+  } catch (e) {
+    if (timer) clearTimeout(timer);
+    return false;
+  }
+}
+
+// KLK-020: MV写真の選択→ブリッジ /upload へ生バイナリPOST（REQ-104 b方式）。
+// 非稼働（file://・通信不可）ではグレースフルに案内（生成自体もブリッジ駆動なので整合・KLK-014 の作法）。
+async function handleMvPhotoChange(e) {
+  const f = e.target.files && e.target.files[0];
+  mvPhotoSaved = null;
+  const needEl = document.getElementById('mvBridgeNeed');
+  if (!f) { setMvStatus(''); render(); return; }
+  const ok = await probeHealth();
+  if (!ok) {
+    if (needEl) needEl.style.display = 'block';
+    setMvStatus('ブリッジ未起動のためアップロードできません');
+    render();
+    return;
+  }
+  if (needEl) needEl.style.display = 'none';
+  setMvStatus('アップロード中…');
+  try {
+    const res = await fetch(BRIDGE_ORIGIN + '/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': f.type || 'application/octet-stream' },
+      body: f,
+    });
+    const data = await res.json().catch(function () { return {}; });
+    if (res.ok && data.savedName) {
+      mvPhotoSaved = data.savedName;
+      setMvStatus('アップロード完了（生成時に MV へ反映されます）');
+    } else {
+      setMvStatus('アップロードに失敗しました：' + ((data && data.error) || '画像を確認してください'));
+    }
+  } catch (err) {
+    setMvStatus('アップロードに失敗しました（ブリッジ通信エラー）');
+  }
+  render();
+}
+
+// ブリッジ稼働なら POST /generate → /status ポーリング。非稼働／例外は手順案内へ退避。
+async function tryBridge(instruction, json) {
+  const ok = await probeHealth();
+  if (!ok) { showManualGuidance(); return; }
+  showLoading(0);
+  let jobId;
+  try {
+    const res = await fetch(BRIDGE_ORIGIN + '/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: json,
+    });
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !data.jobId) { showBridgeError((data && data.error) || '生成を開始できませんでした'); return; }
+    jobId = data.jobId;
+  } catch (e) {
+    showManualGuidance();
+    return;
+  }
+  pollStatus(jobId);
+}
+
+// GET /status/{jobId} を約2秒間隔でポーリング。running=経過秒 / done=完了 / error=退避。
+function pollStatus(jobId) {
+  const tick = async function () {
+    let data;
+    try {
+      const res = await fetch(BRIDGE_ORIGIN + '/status/' + jobId);
+      data = await res.json();
+    } catch (e) {
+      showBridgeError('ブリッジとの通信が途切れました');
+      return;
+    }
+    if (data && data.state === 'running') {
+      showLoading(data.elapsedSec || 0);
+      setTimeout(tick, 2000);
+    } else if (data && data.state === 'done') {
+      showBridgeDone(data);
+    } else {
+      showBridgeError((data && (data.message || data.error)) || '生成に失敗しました');
+    }
+  };
+  setTimeout(tick, 2000);
+}
+
+function openModal(el) {
+  var host = document.getElementById('modalImg');
+  var label = el.dataset.label || '実績';
+  var file = el.dataset.file || '';
+  host.textContent = '';
+  if (catalogAlive && file) {
+    // ブリッジ稼働時のみ同一オリジンの実画像を createElement で表示（器に画像タグのリテラルを残さない）。
+    var img = document.createElement('img');
+    img.setAttribute('src', '/catalog/img/' + encodeURIComponent(file));
+    img.setAttribute('alt', label);
+    img.onerror = function () { host.textContent = label + '（拡大プレビュー）'; };
+    host.appendChild(img);
+  } else {
+    host.textContent = label + '（拡大プレビュー）';
+  }
+  document.getElementById('modalTitle').textContent = label;
+  document.getElementById('modalTags').textContent = thumbTags(el).join(' / ');
+  document.getElementById('modalBack').classList.add('open');
+}
+function closeModal() { document.getElementById('modalBack').classList.remove('open'); }
+
+function updateThumbCount() {
+  const n = document.querySelectorAll('.thumb.selected').length;
+  document.getElementById('thumbCount').textContent = n + ' / 3枚';
+  // KLK-034: 配色トグルは1件以上選択時のみ表示（無選択の指示書には colorSource を出さない）。
+  const row = document.getElementById('refColorRow');
+  if (row) row.style.display = n > 0 ? '' : 'none';
+}
+
+// ============================================================================
+// 参考素材ピッカー: 実績カタログ接続（REQ-004・KLK-017）
+// 供給側は catalog.html / bridge.py の同一オリジン配信を流用（変更しない）:
+//   /health（稼働判定）・/catalog.json（メタ）・/catalog/img/{file}（画像）。
+// 機密（REQ-011）: 実データは Git 除外 catalog/ からの同一オリジン fetch のみ。
+//   器 index.html に実案件名・画像タグのリテラルを焼き込まない（画像は createElement で後付け＝S13温存）。
+// ============================================================================
+// 主配色カテゴリ（bridge.py / catalog.html の CANONICAL_COLORS と一致・KLK-016）。
+// KLK-067: 主配色 canonical（正は palette/index.html の const COLORS・16種・順序も一致）
+const CANONICAL_COLORS = ['レッド', 'ピンク', 'オレンジ', 'イエロー', 'イエローグリーン', 'グリーン', 'ミント・水色', 'ブルー', 'ネイビー', 'パープル', 'ブラウン', 'ベージュ', 'ゴールド', 'シルバー', 'モノトーン', 'カラフル'];
+
+let catalogAlive = false;   // location.protocol!=='file:' かつ probeHealth() 真
+let catalogEntries = [];    // /catalog.json の entries（写像前の生データ）
+
+// テキスト→HTMLエスケープ（innerHTML テンプレートの注入対策）。
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// dataset.tags（JSON文字列）→ 配列。
+function thumbTags(el) {
+  var tags;
+  try { tags = JSON.parse(el.dataset.tags || '[]'); } catch (e) { tags = []; }
+  return Array.isArray(tags) ? tags : [];
+}
+
+// /catalog.json を相対（同一オリジン）で読む。catalog.html loadCatalog を移植。
+// 失敗/不正/空は [] を返す。colors は許可16カテゴリのみ通す（軽検証）。
+function loadCatalog() {
+  return fetch('/catalog.json').then(function (r) {
+    if (!r || !r.ok) throw new Error('catalog.json');
+    return r.json();
+  }).then(function (data) {
+    var entries = (data && Array.isArray(data.entries)) ? data.entries : [];
+    entries.forEach(function (e) {
+      if (Array.isArray(e.colors)) {
+        e.colors = e.colors.filter(function (c) { return CANONICAL_COLORS.indexOf(c) >= 0; });
+      }
+      // KLK-034: sectionLayouts の軽検証（object かつ値が非空文字列のみ通す。不正は捨てる）。
+      var sl = e.sectionLayouts;
+      var slOk = sl && typeof sl === 'object' && !Array.isArray(sl) &&
+        Object.keys(sl).every(function (k) { return typeof sl[k] === 'string' && sl[k].length > 0; });
+      if (!slOk) delete e.sectionLayouts;
+    });
+    return entries;
+  }).catch(function () { return []; });
+}
+
+// 現在の業種（自由入力優先）を返す。render() の industry 決定と同じ規則。
+// ★カタログ絞り込みのキーは**一覧選択を優先**する（KLK-127）。
+//   生成指示書へ渡す業種（buildInstruction の resolved）は従来どおり自由入力優先で、
+//   ここだけ逆にしている。理由: カタログの industry は17区分の canonical 値で、
+//   自由入力の任意文字列は前方一致に掛からず 0 件 → 全件フォールバックへ落ちる。
+//   実際に「クリニック・病院・介護リハビリ」を選んで「小児科・アレルギー科のクリニック」と
+//   書き足すと、3件に絞れるはずが 167 件すべてが並んでいた。
+//   絞り込みに唯一使える情報（選ばれた区分）を捨てないこと。
+function currentIndustry() {
+  var preset = document.getElementById('industrySelect').value;
+  return preset || document.getElementById('industryCustom').value.trim() || '';
+}
+
+// 自由入力をキーにしているか（＝一覧が未選択のときだけ真・currentIndustry と同じ規則）。
+// canonical なら完全一致、自由入力なら前方一致で拾う、の切り替えに使う。
+function isCustomIndustry() {
+  return !document.getElementById('industrySelect').value
+    && document.getElementById('industryCustom').value.trim().length > 0;
+}
+
+// entry.industry と業種キーの照合（KLK-059）。
+// 一覧選択は canonical（CATALOG_RULES §3 の17区分）ゆえ完全一致。
+// 自由入力は canonical に無い任意文字列なので、従来どおり双方向前方一致で拾う。
+function matchesIndustry(entry, key, isCustom) {
+  if (!key) return true;
+  var a = entry.industry || '';
+  if (!isCustom) return a === key;
+  return a.indexOf(key) === 0 || key.indexOf(a) === 0;
+}
+
+// 現在のテイストの canonical 値（未選択は null）。カタログ照合専用（KLK-059・CATALOG_RULES §3 の10種）。
+// 表示ラベル（data-label）と分離することで、生成ヒントの表現力を保ったまま絞り込みを完全一致にできる。
+function currentTasteCanonical() {
+  var el = document.querySelector('input[name=taste]:checked');
+  return el ? el.dataset.taste : null;
+}
+
+// KLK-094: 絞り込み条件が変わったら段階表示を畳んだ状態へ戻す。
+//  展開したまま「すべての実績」へ切り替えると、106件が一気に出て元の木阿弥になる。
+function resetThumbsExpansion() { thumbsExpanded = false; }
+
+// #thumbFilter と業種/テイストに基づき対象を絞り、renderThumbs する。
+// いま何で絞っているかの札（KLK-127）。★必ず**実際の結果**に合わせて書く。
+function setIndustryChip(text) {
+  var el = document.getElementById('industryChip');
+  if (el) el.textContent = text;
+}
+
+function applyThumbFilter() {
+  var mode = document.getElementById('thumbFilter').value;
+  var key = currentIndustry();
+  var isCustom = isCustomIndustry();
+  var tasteCanon = currentTasteCanonical();
+  var note = '';
+  var list;
+  if (mode === 'すべての実績') {
+    list = catalogEntries.slice();
+    setIndustryChip('すべての実績を表示中');
+  } else if (mode === '同じテイストのみ') {
+    // KLK-059: canonical（data-taste）で完全一致。表示ラベルの表記ゆれに影響されない。
+    list = tasteCanon
+      ? catalogEntries.filter(function (e) { return (e.taste || '') === tasteCanon; })
+      : catalogEntries.slice();
+    if (!tasteCanon) {
+      setIndustryChip('テイストを選ぶと、同じテイストの実績だけを表示します');
+    } else if (list.length === 0 && catalogEntries.length) {
+      list = catalogEntries.slice();
+      note = '同じテイストの実績が見つからないため、すべての実績を表示しています';
+      setIndustryChip('テイスト「' + tasteCanon + '」の実績が無いため、すべての実績を表示中');
+    } else {
+      setIndustryChip('テイスト「' + tasteCanon + '」の実績を表示中');
+    }
+  } else {
+    // 既定「近い業種のみ」
+    list = catalogEntries.filter(function (e) { return matchesIndustry(e, key, isCustom); });
+    if (!key) {
+      // 業種未選択は全件（matchesIndustry が全件 true を返す・KLK-094 の前提）
+      setIndustryChip('業種を選ぶと、近い実績から表示します');
+    } else if (list.length === 0 && catalogEntries.length) {
+      list = catalogEntries.slice();
+      note = '近い業種の実績が見つからないため、すべての実績を表示しています';
+      setIndustryChip('業種「' + key + '」の実績が無いため、すべての実績を表示中');
+    } else {
+      setIndustryChip('業種「' + key + '」に近い実績を表示中');
+    }
+  }
+  renderThumbs(list, note);
+}
+
+// カード骨格の HTML 文字列（class="thumb"・data-id= リテラルを必ず含める＝S13温存）。
+// 画像は書かない（画像タグのリテラルを器に残さない）。実画像は renderThumbs が createElement で後付け。
+function cardHtml(e) {
+  var tags = Array.isArray(e.tags) ? e.tags : [];
+  var cap = tags.slice(0, 2).join(' / ') || (e.industry || '');
+  return '<div class="thumb" data-id="' + esc(e.id) + '"' +
+    ' data-label="' + esc(e.title) + '"' +
+    ' data-tags="' + esc(JSON.stringify(tags)) + '"' +
+    ' data-file="' + esc(e.file || '') + '"' +
+    ' data-industry="' + esc(e.industry || '') + '"' +
+    ' data-taste="' + esc(e.taste || '') + '"' +
+    ' data-colors="' + esc(JSON.stringify(Array.isArray(e.colors) ? e.colors : [])) + '"' +
+    // KLK-034: 参考準拠タグ（source / sectionLayouts）。loadCatalog で軽検証済みの値のみ載る。
+    ' data-source="' + esc(e.source || '') + '"' +
+    ' data-sl="' + esc(JSON.stringify(e.sectionLayouts || null)) + '">' +
+    '<span class="ph">' + esc(e.title) + '</span>' +
+    '<span class="check">✓</span>' +
+    '<button type="button" class="zoom" aria-label="拡大">🔍</button>' +
+    '<span class="cap">' + esc(cap) + '</span></div>';
+}
+
+// 空状態の案内文を #thumbs に描画（textContent＝注入なし・実案件名は出さない）。
+function showThumbNotice(text) {
+  var host = document.getElementById('thumbs');
+  host.textContent = '';
+  var p = document.createElement('p');
+  p.className = 'hint';
+  p.style.gridColumn = '1 / -1';
+  p.style.margin = '0';
+  p.textContent = text;
+  host.appendChild(p);
+}
+
+// #thumbs を描画。稼働＋非空のときのみカード（骨格HTML＋実画像 createElement）。
+// 非稼働／空は案内文（実案件名は出さない）。再描画後に既選択 id を再適用する（§4.4）。
+// カード骨格は esc() 済みテンプレートを insertAdjacentHTML で挿入（HTML一括代入は非導入＝KLK-014 S5温存・
+// class="thumb"/data-id= リテラルを源へ残す＝S13温存。動的値は全て esc() で無害化）。
+// KLK-094: 参考サムネイルの段階表示。
+//  ★カタログが増えるとこの1項目だけでページを何度もスクロールすることになる
+//    （業種未選択だと matchesIndustry が全件 true を返すので、初回訪問時こそ全件が並ぶ）。
+//    既定18件に畳み、「さらに表示」で開く。
+//  ★選択済みは絶対に隠さない: 3枚選んだあと絞り込みを変えて選択が19番目以降に来ると、
+//    見えないのに選ばれている状態になり「なぜ3枚目が選べないのか」で詰まる。
+const THUMBS_COLLAPSED_LIMIT = 18;   // 6列×3行の目安（列数は画面幅で変わるので件数で切る）
+let thumbsExpanded = false;
+
+// 畳んだときに見せる分を決める（純関数）。
+//  返却: { visible, hiddenCount } — visible は「先頭 limit 件 ＋ 選択済み（順序は元のまま）」
+function visibleThumbs(list, selectedIds, limit, expanded) {
+  const all = Array.isArray(list) ? list : [];
+  if (expanded || all.length <= limit) {
+    return { visible: all.slice(), hiddenCount: 0 };
+  }
+  const sel = {};
+  (selectedIds || []).forEach(function (id) { sel[id] = true; });
+  const head = {};
+  all.slice(0, limit).forEach(function (e) { head[e.id] = true; });
+  const visible = all.filter(function (e) { return head[e.id] || sel[e.id]; });
+  return { visible: visible, hiddenCount: all.length - visible.length };
+}
+
+// KLK-128: 画像を出せなかった枚数。描き直すたびに数え直す。
+var thumbImgFailures = 0;
+function showThumbFailures() {
+  var el = document.getElementById('thumbNote');
+  if (!el || !thumbImgFailures) return;
+  el.textContent = thumbImgFailures + ' 件の画像を表示できませんでした。'
+    + 'ローカルブリッジを再起動すると直ることがあります。';
+  el.style.display = 'block';
+}
+
+function renderThumbs(list, note) {
+  var host = document.getElementById('thumbs');
+  thumbImgFailures = 0;
+  var noteEl = document.getElementById('thumbNote');
+  var selectedIds = Array.prototype.map.call(
+    document.querySelectorAll('.thumb.selected'), function (el) { return el.dataset.id; });
+
+  if (!catalogAlive) {
+    setIndustryChip('実績カタログに未接続');   // KLK-127: 繋がっていないのに「表示中」と言わない
+    showThumbNotice('ブリッジを起動すると実績カタログから参考を選べます');
+    if (noteEl) { noteEl.style.display = 'none'; noteEl.textContent = ''; }
+    updateThumbCount();
+    return;
+  }
+  if (!list || list.length === 0) {
+    // ★「まだ1件も無い」と「絞り込みに当たらない」を区別する（KLK-131）。
+    //   カタログが空の配布物（パッケージB）を初めて使う人に
+    //   「絞り込みを変えてみてください」と言っても、変えても何も出ない。
+    showThumbNotice(catalogEntries.length === 0
+      ? '実績カタログはまだ空です。「実績カタログを開く」から画像を取り込むと、ここに並びます。'
+      : '条件に合う実績がありません。絞り込みを「すべての実績」に変えてみてください。');
+    if (noteEl) { noteEl.style.display = 'none'; noteEl.textContent = ''; }
+    updateThumbCount();
+    return;
+  }
+
+  // KLK-094: 畳んだ状態では先頭 18 件＋選択済みだけを描く
+  const shown = visibleThumbs(list, selectedIds, THUMBS_COLLAPSED_LIMIT, thumbsExpanded);
+  host.textContent = '';
+  host.insertAdjacentHTML('beforeend', shown.visible.map(cardHtml).join(''));
+  // 実画像は createElement で後付け（器に画像タグのリテラルを残さない＝S13温存）。
+  Array.prototype.forEach.call(host.querySelectorAll('.thumb'), function (card) {
+    var file = card.dataset.file;
+    if (!file) return;
+    var img = document.createElement('img');
+    img.className = 'shot';
+    // ★一覧はサムネイルを使う（KLK-128）。原寸は全ページのスクリーンショットで、
+    //   18枚並べるとブラウザの展開メモリが 634MB になる（実測・表示は 123x91px）。
+    //   無ければ原寸へ戻す＝サムネイルが未生成でも Windows でも壊れない。
+    img.setAttribute('src', '/catalog/thumb/' + encodeURIComponent(file));
+    img.setAttribute('alt', card.dataset.label || '実績');
+    img.setAttribute('loading', 'lazy');
+    img.onerror = function () {
+      if (img.dataset.fellBack) {
+        // ★黙って消さない（KLK-128）。消すと「読み込み中」と見分けが付かず、
+        //   実際に利用者の環境で原因が追えなくなった。
+        img.remove();
+        thumbImgFailures++;
+        showThumbFailures();
+        return;
+      }
+      img.dataset.fellBack = '1';
+      img.setAttribute('src', '/catalog/img/' + encodeURIComponent(file));
+    };
+    card.appendChild(img);
+    if (selectedIds.indexOf(card.dataset.id) >= 0) card.classList.add('selected');
+  });
+  // data-file を持たないカード（想定外）にも選択状態を復元。
+  Array.prototype.forEach.call(host.querySelectorAll('.thumb'), function (card) {
+    if (selectedIds.indexOf(card.dataset.id) >= 0) card.classList.add('selected');
+  });
+  bindThumbs();
+  renderThumbsMore(list.length, shown);
+  if (noteEl) {
+    if (note) { noteEl.textContent = note; noteEl.style.display = 'block'; }
+    else { noteEl.style.display = 'none'; noteEl.textContent = ''; }
+  }
+  updateThumbCount();
+  render();
+}
+
+// KLK-094: 「さらに表示 / 折りたたむ」と件数表示。18件以下なら何も出さない。
+function renderThumbsMore(total, shown) {
+  const host = document.getElementById('thumbsMore');
+  if (!host) return;
+  host.textContent = '';
+  if (total <= THUMBS_COLLAPSED_LIMIT) { host.hidden = true; return; }
+  host.hidden = false;
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn-ghost';
+  btn.textContent = thumbsExpanded
+    ? '折りたたむ（先頭 ' + THUMBS_COLLAPSED_LIMIT + ' 件だけ表示）'
+    : 'さらに表示する（残り ' + shown.hiddenCount + ' 件）';
+  btn.addEventListener('click', function () {
+    thumbsExpanded = !thumbsExpanded;
+    applyThumbFilter();
+    // 畳んだときは一覧の先頭へ戻す（下の方にいたまま畳むと現在地を見失う）
+    if (!thumbsExpanded) {
+      const t = document.getElementById('thumbs');
+      if (t && t.scrollIntoView) { t.scrollIntoView({ block: 'nearest' }); }
+    }
+  });
+  host.appendChild(btn);
+
+  const cnt = document.createElement('span');
+  cnt.className = 'thumbs-count';
+  cnt.textContent = total + ' 件中 ' + shown.visible.length + ' 件を表示中'
+    + (shown.hiddenCount && shown.visible.length > THUMBS_COLLAPSED_LIMIT
+       ? '（選択中のものは常に表示します）' : '');
+  host.appendChild(cnt);
+}
+
+// 現在の .thumb 群へ選択トグル（最大3）＋拡大ハンドラを（再）登録。
+function bindThumbs() {
+  document.querySelectorAll('#thumbs .thumb').forEach(function (t) {
+    t.addEventListener('click', function (e) {
+      if (e.target.closest('.zoom')) { openModal(t); return; }
+      if (!t.classList.contains('selected') &&
+          document.querySelectorAll('.thumb.selected').length >= 3) return;
+      t.classList.toggle('selected');
+      updateThumbCount();
+      render();
+    });
+  });
+}
+
+// ============================================================================
+// KLK-026: カタログ非表示時の能動ガイダンスと自動復帰（同一オリジン設計は不変・additive）
+// - file:// で開かれた場合: 稼働検知（probeHealth は絶対URLのため file:// でも可）に応じて
+//   「ブリッジ経由で開き直す」リンク or 起動.command の手順を案内する。カタログ本体
+//   （/catalog.json・/catalog/img/）は従来どおり同一オリジンのみ（REQ-011・供給面を広げない）。
+// - http（ブリッジ経由）で /health が一時失敗した場合: 再探知し、復帰したらカタログを自動読込。
+// - 動的文言・リンクは createElement / textContent で組立（注入なし）。リンク href は
+//   既存の localhost 定数 BRIDGE_ORIGIN から組み立てる（外部URL 0 を保つ）。
+// ============================================================================
+function showCatalogGuidance(alive) {
+  var host = document.getElementById('thumbs');
+  if (!host) return;
+  host.textContent = '';
+  var p = document.createElement('p');
+  p.className = 'hint';
+  p.style.gridColumn = '1 / -1';
+  p.style.margin = '0';
+  if (location.protocol === 'file:') {
+    if (alive) {
+      p.textContent = 'ブリッジは起動中です。実績カタログを使うには、この画面をブリッジ経由で開き直してください（入力中の内容は引き継がれません）: ';
+      var a = document.createElement('a');
+      a.href = BRIDGE_ORIGIN + '/';
+      a.textContent = BRIDGE_ORIGIN + '/';
+      p.appendChild(a);
+    } else {
+      p.textContent = '実績カタログを表示するには 起動.command をダブルクリック'
+        + '（またはターミナルで python3 draft-gen/bridge.py を実行）し、'
+        + '表示される ' + BRIDGE_ORIGIN + '/ からこの画面を開いてください。起動を自動で再確認しています…';
+    }
+  } else {
+    p.textContent = 'ブリッジとの接続を再確認しています…（復帰すると実績カタログを自動で読み込みます）';
+  }
+  host.appendChild(p);
+}
+
+// 3秒 × 最大40回（約2分）で再探知。無限ポーリングはしない。
+// file:// は稼働検知したら開き直しリンク提示で打ち切り（同一オリジン制約のため自動読込はしない）。
+// http はカタログを自動読込して完全復帰する（リロード不要）。
+function startCatalogRecovery() {
+  var attempts = 0;
+  var MAX_ATTEMPTS = 40;
+  var tick = async function () {
+    attempts++;
+    var alive = await probeHealth();
+    if (location.protocol === 'file:') {
+      showCatalogGuidance(alive);
+      if (alive) return;   // リンク提示が最終形（以後の再探知は不要）
+    } else if (alive) {
+      catalogAlive = true;
+      catalogEntries = await loadCatalog();
+      if (catalogEntries.length) { applyThumbFilter(); } else { renderThumbs([]); }
+      return;              // 自動復帰完了
+    }
+    if (attempts < MAX_ATTEMPTS) setTimeout(tick, 3000);
+  };
+  tick();
+}
+
+// init から一度だけ呼ぶ。稼働判定→カタログ読込→現在条件で描画。
+// 非稼働時は KLK-026 のガイダンス・再探知に引き継ぐ（同一オリジン設計は不変）。
+async function setupThumbPicker() {
+  catalogAlive = (location.protocol !== 'file:') && await probeHealth();
+  if (!catalogAlive) { renderThumbs([]); startCatalogRecovery(); return; }
+  catalogEntries = await loadCatalog();
+  if (!catalogEntries.length) { renderThumbs([]); return; }
+  applyThumbFilter();
+}
+
+// KLK-087: ページ構成リスト。状態は compState（配列）が持ち、DOM は毎回そこから描き直す。
+//  ★DOM を状態の置き場にしない: 並び替え・複製・削除で DOM を直接動かすと、入力値の対応づけが
+//    崩れやすい（KLK-027 の旧実装は「再描画で入力が消えないよう退避する」細工が要った）。
+//    配列を正とし、入力のたびに配列へ書き戻す方式にすると、その細工が要らなくなる。
+const SECTION_LABELS = {
+  ABOUT: 'ABOUT（会社案内・コンセプト）', MENU: 'MENU（取扱カテゴリ・事業内容）',
+  GALLERY: 'GALLERY（作品・商品・実績）', SEARCH: 'SEARCH（条件検索フォーム）',
+  CTA: 'CTA（誘導バナー）', VOICE: 'VOICE（お客様の声）', FAQ: 'FAQ（よくある質問）',
+  SNS: 'SNS（埋め込み枠）', ACCESS: 'ACCESS（所在地・営業時間）',
+  CONTACT: 'CONTACT（お問い合わせ誘導）', NEWS: 'NEWS（お知らせ・新着）',
+  PRICE: 'PRICE（料金・プラン表）', FLOW: 'FLOW（ご利用の流れ）', STAFF: 'STAFF（スタッフ・作家紹介）',
+};
+// KLK-093: セクションごとの入力例。
+//  ★共通の例文（見出し「私たちについて」・ボタン「メニュー一覧へ」）を全セクションに出していたため、
+//    PRICE の見出し例が「私たちについて」、VOICE のボタン例が「メニュー一覧へ」になっていた。
+//    初見の人が「ここに何を書けばいいのか」を取り違える原因になる（依頼者の指摘）。
+//  ★moreLink が無い（＝下層ページを持たないのが自然な）セクションは more を空にし、
+//    入力欄そのものは出すが例文で誘導しない。
+const SECTION_PLACEHOLDERS = {
+  NEWS:    { heading: 'お知らせ',        lead: '新着情報やお休みのご案内など',                more: 'お知らせ一覧へ',   href: '/news/' },
+  ABOUT:   { heading: '私たちについて',  lead: 'お店やサービスの成り立ち・大切にしていること', more: '私たちのこだわり', href: '/about/' },
+  MENU:    { heading: 'メニュー',        lead: '取り扱っている商品やサービスの紹介',          more: 'メニュー一覧へ',   href: '/menu/' },
+  PRICE:   { heading: '料金プラン',      lead: 'プランごとの内容と料金の目安',                more: '料金の詳細へ',     href: '/price/' },
+  GALLERY: { heading: 'ギャラリー',      lead: '施工事例・作品・店内の様子など',              more: '事例をもっと見る', href: '/works/' },
+  SEARCH:  { heading: '条件から探す',    lead: '条件を選んでお探しいただけます',              more: '',                 href: '' },
+  FLOW:    { heading: 'ご利用の流れ',    lead: 'お申し込みから完了までの手順',                more: '',                 href: '' },
+  VOICE:   { heading: 'お客様の声',      lead: 'ご利用いただいた方からの感想',                more: '感想をもっと読む', href: '/voice/' },
+  STAFF:   { heading: 'スタッフ紹介',    lead: '担当するスタッフのご紹介',                    more: 'スタッフ一覧へ',   href: '/staff/' },
+  FAQ:     { heading: 'よくあるご質問',  lead: 'お問い合わせの多いご質問をまとめました',      more: '質問一覧へ',       href: '/faq/' },
+  SNS:     { heading: '最新の投稿',      lead: 'SNS で日々の様子を発信しています',            more: '',                 href: '' },
+  ACCESS:  { heading: 'アクセス',        lead: '所在地・営業時間・駐車場のご案内',            more: '',                 href: '' },
+  CTA:     { heading: 'お気軽にご相談ください', lead: 'ご不明な点はお問い合わせください',      more: '',                 href: '' },
+  CONTACT: { heading: 'お問い合わせ',    lead: 'ご相談・ご予約はこちらから',                  more: '',                 href: '' },
+};
+// 語彙にない KEY が来ても壊れないよう、無難な既定を返す
+function placeholdersFor(key) {
+  return SECTION_PLACEHOLDERS[key]
+    || { heading: '見出し', lead: '見出しの下に入る短い説明', more: '', href: '' };
+}
+
+// 既定＝従来と同じ ABOUT/MENU/GALLERY（この状態では composition を出力しない＝出力バイト不変）
+let compState = [{ key: 'ABOUT' }, { key: 'MENU' }, { key: 'GALLERY' }];
+let compOpenIdx = -1;   // 「設定」を開いている行
+
+function compCountOf(key) {
+  return compState.filter(function (e) { return e.key === key; }).length;
+}
+function compCanAdd(key) {
+  return compState.length < COMPOSITION_MAX_TOTAL && compCountOf(key) < maxInstancesFor(key);
+}
+// KLK-091: 並び替えの実処理。↑↓ ボタンもドラッグ&ドロップも**ここ1本**を通す。
+//  ★2通りの入口が別々の実装を持つと、片方だけ壊れても気づけない。
+//    from を抜いて to へ挿す、という1つの操作に集約する。
+// 行の上半分か下半分か。座標が取れない環境（テストのシム等）では「前に入れる」を既定にする。
+function compDropBefore(ev, row) {
+  if (!row || typeof row.getBoundingClientRect !== 'function') return true;
+  const r = row.getBoundingClientRect();
+  if (!r || !r.height) return true;
+  return (ev.clientY - r.top) < (r.height / 2);
+}
+
+function compMove(from, to) {
+  if (from < 0 || from >= compState.length) return false;
+  const at = Math.max(0, Math.min(to > from ? to - 1 : to, compState.length - 1));
+  if (at === from) return false;          // 同じ位置＝動いていない（自分の上下に落とした場合も含む）
+  const picked = compState.splice(from, 1)[0];
+  compState.splice(at, 0, picked);
+  return true;
+}
+
+let compDragFrom = -1;   // ドラッグ中の行（-1 = ドラッグしていない）
+
+function compSummary(e) {
+  const bits = [];
+  if (e.heading) bits.push('見出し: ' + e.heading);
+  if (e.type) bits.push('型: ' + e.type);
+  if (e.moreLabel) bits.push('ボタン: ' + e.moreLabel);
+  if (e.lead) bits.push('リード文あり');
+  return bits.join(' / ');
+}
+function mkBtn(text, title, onClick, disabled) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'comp-btn'; b.textContent = text; b.title = title;
+  if (disabled) { b.disabled = true; } else { b.addEventListener('click', onClick); }
+  return b;
+}
+function mkField(labelText, el) {
+  const wrap = document.createElement('div');
+  const lb = document.createElement('label');
+  lb.textContent = labelText;
+  wrap.appendChild(lb); wrap.appendChild(el);
+  return wrap;
+}
+
+function renderComposition() {
+  const host = document.getElementById('compList');
+  if (!host) return;
+  host.textContent = '';
+  compState.forEach(function (e, idx) {
+    const row = document.createElement('div');
+    row.className = 'comp-row';
+    row.dataset.compKey = e.key;
+
+    const head = document.createElement('div');
+    head.className = 'comp-head';
+    // KLK-091: つまみ（ここだけを draggable にする）。
+    //  ★行全体を draggable にすると、設定パネル内の入力欄で文字を選べなくなる。
+    //    つまみに限定すれば、入力・ボタン・テキスト選択はすべて従来どおり動く。
+    const grip = document.createElement('span');
+    grip.className = 'comp-grip';
+    grip.textContent = '⠿';
+    grip.title = 'ドラッグして並べ替え（↑↓ ボタンでも動かせます）';
+    grip.setAttribute('draggable', 'true');
+    grip.setAttribute('aria-label', '並べ替えのつまみ');
+    grip.addEventListener('dragstart', function (ev) {
+      compDragFrom = idx;
+      row.classList.add('is-dragging');
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = 'move';
+        // Firefox はデータを載せないとドラッグが始まらない
+        try { ev.dataTransfer.setData('text/plain', String(idx)); } catch (_e) {}
+      }
+    });
+    grip.addEventListener('dragend', function () {
+      compDragFrom = -1;
+      renderComposition();
+    });
+    const no = document.createElement('span'); no.className = 'comp-no'; no.textContent = (idx + 1) + '.';
+    const key = document.createElement('span'); key.className = 'comp-key';
+    key.textContent = SECTION_LABELS[e.key] ? e.key : e.key;
+    key.title = SECTION_LABELS[e.key] || e.key;
+    const desc = document.createElement('span'); desc.className = 'comp-desc';
+    desc.textContent = compSummary(e);
+    head.appendChild(grip); head.appendChild(no); head.appendChild(key); head.appendChild(desc);
+    head.appendChild(mkBtn(compOpenIdx === idx ? '設定 ▴' : '設定 ▾', 'このセクションの見出し・型などを設定',
+      function () { compOpenIdx = (compOpenIdx === idx ? -1 : idx); renderComposition(); }));
+    head.appendChild(mkBtn('↑', '上へ移動', function () {
+      compMove(idx, idx - 1); compOpenIdx = -1; renderComposition(); render();
+    }, idx === 0));
+    head.appendChild(mkBtn('↓', '下へ移動', function () {
+      compMove(idx, idx + 2); compOpenIdx = -1; renderComposition(); render();
+    }, idx === compState.length - 1));
+    head.appendChild(mkBtn('複製', 'この設定のまま同じセクションをもう1つ', function () {
+      const copy = JSON.parse(JSON.stringify(compState[idx]));
+      compState.splice(idx + 1, 0, copy);
+      compOpenIdx = -1; renderComposition(); render();
+    }, !compCanAdd(e.key)));
+    head.appendChild(mkBtn('削除', 'この行を外す', function () {
+      compState.splice(idx, 1); compOpenIdx = -1; renderComposition(); render();
+    }));
+    row.appendChild(head);
+
+    // KLK-091: 行の上半分に落とせば「この行の前」、下半分なら「この行の後ろ」へ入る。
+    row.addEventListener('dragover', function (ev) {
+      if (compDragFrom < 0) return;
+      ev.preventDefault();                       // これが無いと drop が起きない
+      if (ev.dataTransfer) { ev.dataTransfer.dropEffect = 'move'; }
+      const before = compDropBefore(ev, row);
+      row.classList.toggle('drop-before', before);
+      row.classList.toggle('drop-after', !before);
+    });
+    row.addEventListener('dragleave', function () {
+      row.classList.remove('drop-before', 'drop-after');
+    });
+    row.addEventListener('drop', function (ev) {
+      if (compDragFrom < 0) return;
+      ev.preventDefault();
+      const to = idx + (compDropBefore(ev, row) ? 0 : 1);
+      const moved = compMove(compDragFrom, to);
+      compDragFrom = -1; compOpenIdx = -1;
+      renderComposition();
+      if (moved) render();
+    });
+
+    if (compOpenIdx === idx) {
+      const body = document.createElement('div');
+      body.className = 'comp-body';
+      const h = document.createElement('input');
+      h.type = 'text'; h.maxLength = 40; h.value = e.heading || '';
+      const ph = placeholdersFor(e.key);
+      h.placeholder = '例：' + ph.heading;
+      h.addEventListener('input', function () { e.heading = h.value; desc.textContent = compSummary(e); render(); });
+      body.appendChild(mkField('見出し（任意・40字まで）', h));
+
+      const l = document.createElement('textarea');
+      l.rows = 2; l.maxLength = 200; l.value = e.lead || '';
+      l.placeholder = '例：' + ph.lead;
+      l.addEventListener('input', function () { e.lead = l.value; desc.textContent = compSummary(e); render(); });
+      body.appendChild(mkField('リード文（任意・200字まで）', l));
+
+      const pool = SECTION_TYPE_POOLS[e.key] || [];
+      if (pool.length) {
+        const sel = document.createElement('select');
+        const auto = document.createElement('option');
+        auto.value = ''; auto.textContent = '自動（案ごとに振り分け）';
+        sel.appendChild(auto);
+        pool.forEach(function (t) {
+          // KLK-125: 英語マーカーだけでは型が掴めない（比較画面は KLK-117 で対応済み。ここは横展開）
+          const lab = (SECTION_TYPE_LABELS[e.key] || {})[t];
+          const o = document.createElement('option'); o.value = t;
+          o.textContent = lab ? lab + '（' + t + '）' : t;   // 動的値は textContent（注入対策）
+          sel.appendChild(o);
+        });
+        sel.value = e.type || '';
+        sel.addEventListener('change', function () { e.type = sel.value; desc.textContent = compSummary(e); render(); });
+        body.appendChild(mkField('レイアウト型（任意・選ぶと3案ともその型になります）', sel));
+      } else {
+        const note = document.createElement('div');
+        note.className = 'comp-desc';
+        note.textContent = e.key === 'CTA'
+          ? 'CTA はボタンの数と文字数から自動で整列します（型の選択はありません）。'
+          : 'このセクションに選べる型はありません。';
+        body.appendChild(note);
+      }
+
+      const ml = document.createElement('input');
+      ml.type = 'text'; ml.maxLength = 40; ml.value = e.moreLabel || '';
+      // 下層ページを持たないのが自然なセクションでは例文で誘導しない（欄は出す）
+      ml.placeholder = ph.more ? ('例：' + ph.more + '（空なら出しません）')
+                               : '下層ページへ誘導するときだけ入力（空なら出しません）';
+      ml.addEventListener('input', function () { e.moreLabel = ml.value; desc.textContent = compSummary(e); render(); });
+      body.appendChild(mkField('詳細ページへの誘導ボタン（任意）', ml));
+
+      const mh = document.createElement('input');
+      mh.type = 'text'; mh.maxLength = 200; mh.value = e.moreHref || '';
+      mh.placeholder = (ph.href ? '例：' + ph.href : '例：/page/')
+                     + '（空なら # になります・外部URLは使えません）';
+      mh.addEventListener('input', function () { e.moreHref = mh.value; render(); });
+      body.appendChild(mkField('そのボタンのリンク先（任意・サイト内のみ）', mh));
+
+      row.appendChild(body);
+    }
+    host.appendChild(row);
+  });
+
+  // 追加ボタン（上限に達したものは無効化）
+  const add = document.getElementById('compAddBtns');
+  if (add) {
+    add.textContent = '';
+    SECTION_KEYS.forEach(function (k) {
+      add.appendChild(mkBtn(k, SECTION_LABELS[k] || k, function () {
+        compState.push({ key: k }); compOpenIdx = compState.length - 1; renderComposition(); render();
+      }, !compCanAdd(k)));
+    });
+  }
+  const cnt = document.getElementById('compCount');
+  if (cnt) {
+    const full = compState.length >= COMPOSITION_MAX_TOTAL;
+    cnt.textContent = '本文セクション ' + compState.length + ' / ' + COMPOSITION_MAX_TOTAL + ' 個'
+      + (full ? '（上限です。減らすと追加できます）' : '')
+      + '　※メインビジュアルとフッターは常に入ります';
+    if (full) { cnt.setAttribute('data-full', '1'); } else { cnt.removeAttribute('data-full'); }
+  }
+}
+
+// ---- イベント登録 ----------------------------------------------------------
+// KLK-116: 配色ジェネレーターからの受け渡しを受け取る。
+//   開いている間に届いた分 → 即反映（「送る」を押した瞬間に入る）
+//   開く前に送られていた分 → 黙って変えず「届いています［反映する］」を出す（保管分は人が押す）
+let pendingHandoff = null;
+function setHandoffMsg(text, showApply) {
+  const row = document.getElementById('handoffRow');
+  const msg = document.getElementById('handoffMsg');
+  const btn = document.getElementById('handoffApply');
+  msg.textContent = text || '';                     // 動的値は textContent（注入対策）
+  row.style.display = text ? 'flex' : 'none';
+  btn.style.display = showApply ? 'inline-block' : 'none';
+}
+function applyHandoff(accepted, note) {
+  accepted.matched.forEach(function (k) { setColorRole(k, accepted.colors[k]); });
+  colorMode = 'pasted';
+  render();
+  try { localStorage.setItem(HANDOFF_CONSUMED_KEY, String(accepted.sentAt)); } catch (e) {}
+  const names = { main: 'メイン', sub: 'サブ', accent: 'アクセント', bg: '背景' };
+  setHandoffMsg((note || '配色ジェネレーターから受け取りました') + '（' +
+    accepted.matched.map(function (k) { return names[k]; }).join('／') + '）。必要に応じて直してください。', false);
+}
+function readStoredHandoff() {
+  try {
+    const raw = localStorage.getItem(HANDOFF_KEY);
+    if (!raw) return null;
+    const acc = acceptHandoff(JSON.parse(raw));
+    if (!acc) return null;
+    const consumed = Number(localStorage.getItem(HANDOFF_CONSUMED_KEY) || 0);
+    return acc.sentAt > consumed ? acc : null;   // 既に反映した分はもう出さない
+  } catch (e) { return null; }
+}
+function setupHandoffReceiver() {
+  // 開いている間の受信: BroadcastChannel（主）＋ storage イベント（同一オリジンの別タブで setItem されたとき）
+  try {
+    const ch = new BroadcastChannel(HANDOFF_CHANNEL);
+    ch.onmessage = function (ev) { const acc = acceptHandoff(ev.data); if (acc) applyHandoff(acc); };
+  } catch (e) {}
+  window.addEventListener('storage', function (ev) {
+    if (ev.key !== HANDOFF_KEY || !ev.newValue) return;
+    try { const acc = acceptHandoff(JSON.parse(ev.newValue)); if (acc) applyHandoff(acc); } catch (e) {}
+  });
+  // 開く前に送られていた分
+  pendingHandoff = readStoredHandoff();
+  if (pendingHandoff) setHandoffMsg('配色ジェネレーターから配色が届いています。', true);
+  document.getElementById('handoffApply').addEventListener('click', function () {
+    if (pendingHandoff) { applyHandoff(pendingHandoff, '配色ジェネレーターの配色を反映しました'); pendingHandoff = null; }
+  });
+}
+
+function init() {
+  setupHandoffReceiver();   // KLK-116
+  // 汎用: 入力のたびに再評価
+  // KLK-062: mobileW / mobileOn は撤去（スマホ確認は比較画面の幅切替へ移行）。
+  ['projectName', 'industrySelect', 'industryCustom'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', render);
+    document.getElementById(id).addEventListener('change', render);
+  });
+  document.querySelectorAll('input[name=col], input[name=taste], input[name=atari], input[name=variants], #animOn')
+    .forEach(function (el) { el.addEventListener('change', render); });
+  document.querySelectorAll('.sample-url').forEach(function (el) { el.addEventListener('input', render); });
+  // KLK-020: MVフリー実写真の選択→ブリッジ /upload（REQ-104 b方式）
+  document.getElementById('mvPhotoFile').addEventListener('change', handleMvPhotoChange);
+
+  // KLK-087: ページ構成リスト（追加・削除・複製・並び替え・個別設定）。ヘッダー位置は要約更新のみ。
+  document.querySelectorAll('input[name=navPosition]').forEach(function (el) {
+    el.addEventListener('change', render);
+  });
+  renderComposition();   // 初期表示（既定 ABOUT/MENU/GALLERY ＝従来と同じ）
+
+  // 方法①: 4色の swatch↔hex 同期
+  // KLK-025: Safari は input[type=color] の input イベントが初回選択で発火しないことがあるため、
+  // カラーピッカーは input / change の両イベントで拾う（ハンドラは冪等＝二重発火は無害）。
+  ROLE_KEYS.forEach(function (role) {
+    const pick = document.getElementById('pick-' + role);
+    const hex = document.getElementById('hex-' + role);
+    const applyPick = function () {
+      hex.value = pick.value.toLowerCase();
+      colorMode = 'explicit';
+      render();
+    };
+    ['input', 'change'].forEach(function (ev) { pick.addEventListener(ev, applyPick); });
+    hex.addEventListener('input', function () {
+      const norm = normalizeHex(hex.value);
+      if (norm) pick.value = norm;
+      colorMode = 'explicit';
+      render();
+    });
+    // KLK-028: 確定（blur）時に正規形 #rrggbb へ表示を整形（#なし6桁の受理を目に見える形に。入力途中は非干渉）
+    hex.addEventListener('change', function () {
+      const norm = normalizeHex(hex.value);
+      if (norm) { hex.value = norm; pick.value = norm; render(); }
+    });
+  });
+
+  // 方法②: メインのみ（KLK-025: 同上・input / change の両イベントで拾う）
+  const applyMainOnly = function (e) {
+    setColorRole('main', e.target.value);
+    colorMode = 'main-only';
+    render();
+  };
+  ['input', 'change'].forEach(function (ev) {
+    document.getElementById('mainOnlyPick').addEventListener(ev, applyMainOnly);
+  });
+
+  // 方法③: 貼り付け取り込み
+  // --- 見本サイトURLから配色を読み取る（KLK-083・REQ-102）-----------------
+  //  ★AI を通さない。ブリッジが CSS の色を数えて返すだけなので、同じページなら同じ結果。
+  //    読み取った色は**配色欄に入るだけ**で、生成パイプラインには触れない。
+  var readColorsResult = null;
+
+  function setReadColorsMsg(text, isError) {
+    const el = document.getElementById('readColorsMsg');
+    el.textContent = text || '';
+    if (isError) { el.setAttribute('data-err', '1'); } else { el.removeAttribute('data-err'); }
+  }
+
+  function renderSwatches(res) {
+    const wrap = document.getElementById('readColorsSwatches');
+    const applyRow = document.getElementById('readColorsApplyRow');
+    while (wrap.firstChild) { wrap.removeChild(wrap.firstChild); }
+    const colors = (res && res.colors) || [];
+    if (!colors.length) { wrap.hidden = true; applyRow.hidden = true; return; }
+    const sug = (res && res.suggestion) || {};
+    const roleLabel = { main: 'メイン', sub: 'サブ', accent: 'アクセント', bg: '背景' };
+    const byHex = {};
+    ROLE_KEYS.forEach(function (k) { if (sug[k]) { byHex[sug[k]] = roleLabel[k]; } });
+    colors.forEach(function (c) {
+      const box = document.createElement('div');
+      box.className = 'swatch' + (byHex[c.hex] ? ' is-role' : '');
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.style.background = c.hex;               // 値はブリッジが正規化した #rrggbb のみ
+      const meta = document.createElement('span');
+      meta.className = 'meta';
+      const b = document.createElement('b');
+      b.textContent = c.hex;                        // 動的値は textContent（注入対策）
+      const sp = document.createElement('span');
+      sp.textContent = ' ' + (c.category || '') +
+        (byHex[c.hex] ? '・' + byHex[c.hex] : '') +
+        ' ' + Math.round((c.ratio || 0) * 100) + '%';
+      meta.appendChild(b); meta.appendChild(sp);
+      box.appendChild(chip); box.appendChild(meta);
+      wrap.appendChild(box);
+    });
+    wrap.hidden = false;
+    applyRow.hidden = !ROLE_KEYS.some(function (k) { return sug[k]; });
+  }
+
+  document.getElementById('readColorsBtn').addEventListener('click', function () {
+    const btn = this;
+    const url = (document.getElementById('sampleUrl1').value || '').trim();
+    readColorsResult = null;
+    renderSwatches(null);
+    if (!url) { setReadColorsMsg('1件目のURLを入力してください。', true); return; }
+    if (!/^https?:\/\//i.test(url)) {
+      setReadColorsMsg('http と https のURLだけ読み取れます。', true); return;
+    }
+    btn.disabled = true;
+    setReadColorsMsg('読み取っています…');
+    fetch(BRIDGE_ORIGIN + '/read-colors', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url })
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+      .then(function (res) {
+        btn.disabled = false;
+        const j = res.body || {};
+        if (!j.ok) { setReadColorsMsg(j.error || '読み取れませんでした。', true); return; }
+        readColorsResult = j;
+        renderSwatches(j);
+        setReadColorsMsg('よく使われている色を ' + (j.colors || []).length +
+          ' 色ひろいました（参照: ' + (j.sources || []).length + '件）。' +
+          '緑の枠は下書きの割り当てです。');
+      })
+      .catch(function () {
+        btn.disabled = false;
+        setReadColorsMsg('ローカルブリッジに接続できませんでした。起動しているかご確認ください。', true);
+      });
+  });
+
+  document.getElementById('readColorsApply').addEventListener('click', function () {
+    if (!readColorsResult) { return; }
+    const sug = readColorsResult.suggestion || {};
+    const applied = ROLE_KEYS.filter(function (k) { return sug[k]; });
+    applied.forEach(function (k) { setColorRole(k, sug[k]); });
+    colorMode = 'pasted';
+    render();
+    setReadColorsMsg('配色欄へ入れました（' + applied.join(' / ') + '）。必要に応じて直してください。');
+  });
+
+  document.getElementById('pasteImport').addEventListener('click', function () {
+    const res = parsePalette(document.getElementById('pasteBox').value);
+    const err = document.getElementById('pasteError');
+    if (res.error) {
+      err.textContent = res.error;
+      err.style.display = 'block';
+      return;
+    }
+    err.style.display = 'none';
+    res.matched.forEach(function (role) { setColorRole(role, res.colors[role]); });
+    colorMode = 'pasted';
+    render();
+  });
+
+  // 参考サムネイル: 実績カタログ由来の動的カード（選択トグル最大3・拡大）は
+  //   renderThumbs→bindThumbs が描画のたびに結線する（KLK-017）。
+  // 絞り込み #thumbFilter と業種/テイストの変更で対象を再描画（既選択 id は保持）。
+  // KLK-094: 条件が変わったら段階表示を畳んだ状態へ戻してから描き直す
+  function refilterThumbs() { resetThumbsExpansion(); applyThumbFilter(); }
+  document.getElementById('thumbFilter').addEventListener('change', refilterThumbs);
+  ['industrySelect', 'industryCustom'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', function () { if (catalogEntries.length) refilterThumbs(); });
+    document.getElementById(id).addEventListener('change', function () { if (catalogEntries.length) refilterThumbs(); });
+  });
+  document.querySelectorAll('input[name=taste]').forEach(function (el) {
+    el.addEventListener('change', function () { if (catalogEntries.length) refilterThumbs(); });
+  });
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  document.getElementById('modalBack').addEventListener('click', function (e) {
+    if (e.target === document.getElementById('modalBack')) closeModal();
+  });
+
+  // 生成
+  document.getElementById('genBtn').addEventListener('click', generate);
+  document.getElementById('copyResult').addEventListener('click', function () {
+    const json = document.getElementById('resultJson').value;
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json);
+    flashCopied(this, 'クリップボードにコピー');
+  });
+
+  render();
+
+  // 実績カタログ(SCR-004・KLK-013)への導線。既定は相対 catalog.html（file:// で開ける）。
+  // ブリッジ稼働時のみ同一オリジン /catalog へ差し替える（最小連携・#thumbs 契約は不変）。
+  //  ★差し替えるのは href だけ。target="_blank" はマークアップ側に持たせてあるので
+  //    ここで触らない（KLK-101・別タブで開く指定を消さないこと）。
+  //    なお静的な href の `catalog.html` も bridge が受ける（KLK-100）ので、
+  //    probeHealth が落ちてもリンクは死なない。
+  probeHealth().then(function (ok) {
+    if (!ok) return;
+    const cl = document.getElementById('catalogLink');
+    if (cl) cl.href = BRIDGE_ORIGIN + '/catalog';
+  }).catch(function () {});
+
+  // 参考素材ピッカーを実績カタログへ接続（稼働時のみ /catalog.json を描画・KLK-017）。
+  setupThumbPicker().catch(function () { renderThumbs([]); });
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

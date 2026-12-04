@@ -1,0 +1,342 @@
+#!/usr/bin/env node
+/*
+ * KLK-139 配色の技法 — 動的検査（Node 標準のみ・判定データは使わない）
+ *
+ *   技法は gen.techniques()（palette の TECHNIQUES）から読み、rule.bgRel を持たない行（KLK-139 の4行）を検査する。
+ *   B11（表の形）だけは全行を見る。背景を使う技法（KLK-144 の3行）の定義は smoke_klk144 が検査する。
+ *   定義は生の HSL（アダプタの raw・許容差 1e-9）で検査する（KLK-144 M1）。HEX で見るのは蛍光だけ。
+ *   共通の入力: 語44（辞書43語＋語なし）× シード（初期・1〜8）× オプション18種 × 4技法
+ *   B1  未指定時の一致の範囲: 技法なし × オプション22 × 語44 × シード9 が共通のゴールデン（tests/fixtures/klk149）に入っている
+ *       （option は定義ごと。ハッシュは計算しない。一致そのものは smoke_klk149 G2。ゴールデンが無ければ FAIL）
+ *   B2  定義を満たす: サブ（とアクセント。fixed・acRed はアクセントを除く）が rule の範囲
+ *       （色相差 hue・hueGap・彩度差 sat・明度差 light・lightGap）を生の HSL で許容差 1e-9 で満たす。
+ *       彩度差の超過は「メインより低く、かつ techSCap(h, l) − 0.01 と 1e-9 以内で一致」のときだけ例外
+ *   B3  蛍光なし: サブ・アクセント（固定・傾向のアクセントは除く）が物差しの蛍光でなく、OKLCH「C>=0.20 かつ L>=0.65」でもない
+ *   B4  同系色は効かない: 技法＋sameHue の出力が技法だけの出力と完全一致（案名を含む）
+ *   B5  固定が勝つ: fixed で全案のアクセントが #e8590c
+ *   B6  傾向が勝つ: 傾向14色 × 4技法 × 語44 × シード9 で、アクセントが「同じ入力で技法なし」のアクセントと一致
+ *   B7  メイン・背景は変えない: 技法なしの案名が「ベージュ＋濃い一点」の案を除き、main・bg が技法なしと一致
+ *   B8  案名: 3案の名前が「{name}・{variants[i].label}」
+ *   B9  金属: gold・silver（色味3種ずつ）× 語44 × シード9 × 4技法で B8・B2・B3
+ *   B10 明るい案を混ぜる11語 × シード1〜32 × メイン{なし・ゴールド・シルバー}× 4技法で B2・B3
+ *   B11 表の形: 全行が key・name・alias・note・hJit・variants（3件）・rule を持ち、key が重ならない
+ *   B12 暗い・明るい＋高コントラスト（明るさ ±100 × コントラスト +50・+100 × 表示モード3種 × 語44 × シード10）で B2・B3（tester 差し戻し 1 の回帰）
+ *   B13 基準カラーの明度の総当たり（色相5 × 彩度3 × 明度41段 × コントラスト5段 × 表示モード3種 × シード3）で B2・B3（同上）
+ *
+ * 実行: node tests/site/smoke_klk139.node.js                 （検査）
+ * 終了コード: 0=全PASS / 1=FAILあり / 2=ハーネス異常
+ * 設計: docs/designs/KLK-139.md §4.9・docs/designs/KLK-144.md §4.10（4行に絞る・生の HSL・記録のずれ）・docs/designs/KLK-149.md §4.5（ゴールデンの項目を範囲の照合に）
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const R = require('./klk138_ruler.js');
+const Gen = require('./klk138_generator.js');
+const Golden = require('./klk149_golden.js');   // KLK-149: 前の版との一致は共通のゴールデン1本（smoke_klk149）
+
+const ROOT = path.join(__dirname, '..', '..');
+
+const results = [];
+function check(name, cond, detail) {
+  results.push({ name, ok: !!cond, detail: detail || '' });
+}
+
+let ruler, gen;
+try {
+  ruler = R.loadRuler();
+  gen = Gen.load();
+} catch (e) {
+  console.error('[HARNESS ERROR] ' + e.message);
+  process.exit(2);
+}
+
+function run(fn) {
+  try { fn(); } catch (e) {
+    if (e instanceof Gen.HarnessError) { console.error('[HARNESS ERROR] ' + e.message); process.exit(2); }
+    throw e;
+  }
+}
+
+const NO_WORD = '(語なし)';
+const SEEDS9 = [gen.initialSeed].concat(Array.from({ length: 8 }, (_, i) => i + 1));
+const WORDS = [NO_WORD].concat(Object.values(gen.keywords()).flatMap(cat => Object.keys(cat)));
+// KLK-142 §4.7 の18種
+const OPTIONS18 = {
+  auto: {}, dark: { disp: 'dark' }, light: { disp: 'light' }, same: { sameHue: true }, fixed: { accentHex: '#e8590c' },
+  bgDark: { bgHex: '#1a1d24' }, bgLight: { bgHex: '#f4f1ea' }, bgMid: { bgHex: '#808080' },
+  gold: { colorfam: 'gold' }, gunmetal: { colorfam: 'silver', mv: 'gunmetal' }, red: { colorfam: 'red' },
+  cPlus: { sliders: { contrast: 100 } }, cMinus: { sliders: { contrast: -100 } },
+  darkCPlus: { disp: 'dark', sliders: { contrast: 100 } }, vivid: { sliders: { vivid: 100 } },
+  lightS: { sliders: { light: 100 } }, muted: { sliders: { muted: 100 } }, base: { baseHex: '#2f3a8c' },
+};
+// B1 のゴールデン: 18種＋4種＝22種
+const GOLDEN_OPTIONS = Object.assign({}, OPTIONS18, {
+  mono: { colorfam: 'mono' }, acRed: { accentfam: 'red' },
+  acSame: { accentfam: 'silver', sameHue: true }, goldAc: { colorfam: 'gold', accentfam: 'navy' },
+});
+// B2〜B8 の共通: 18種から gold・gunmetal を除き、mono・acRed を足した18種（金属は B9 で見る）
+const OPTIONS = {};
+Object.keys(OPTIONS18).filter(k => k !== 'gold' && k !== 'gunmetal').forEach(k => { OPTIONS[k] = OPTIONS18[k]; });
+OPTIONS.mono = { colorfam: 'mono' };
+OPTIONS.acRed = { accentfam: 'red' };
+const KEEP_ACCENT = ['fixed', 'acRed'];   // アクセントは固定・傾向の色（技法の検査対象外）
+const FAMS = ['red', 'pink', 'orange', 'yellow', 'ygreen', 'green', 'teal', 'blue', 'navy', 'purple', 'brown', 'beige', 'gold', 'silver'];
+const TYPE_B = 'ベージュ＋濃い一点';
+
+const lchOf = hex => R.rgbToOklch(R.hexToRgb(hex));
+const hueDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+const EPS = 1e-9;   // 生の HSL での許容差（KLK-144 M1）
+
+function gen9(word, opt, extra) {
+  const labels = word === NO_WORD ? [] : [word];
+  return SEEDS9.map(seed => gen.generate(Object.assign({ labels, seed }, opt, extra || {})));
+}
+
+const TECHS = gen.techniques();
+if (!TECHS) {
+  console.error('[HARNESS ERROR] palette に TECHNIQUES が無い（v1.4 のままか、切り出し範囲の外にある）');
+  process.exit(2);
+}
+const TECHS139 = TECHS.filter(t => !(t.rule && t.rule.bgRel));   // KLK-139 の4行（背景を使う技法は smoke_klk144）
+
+// ---- 定義の検査（B2。生の HSL・許容差 1e-9。KLK-144 M1）---------------------------
+const exc = {};   // 技法 key → 彩度の例外の件数（案）
+function ruleFails(t, p, keepAccent) {
+  if (!p.hsl) throw new Gen.HarnessError('generate に raw: true を渡していない（生の HSL が無い）');
+  const r = t.rule, m = p.hsl.main, fails = [];
+  const roles = keepAccent ? ['sub'] : ['sub', 'accent'];
+  const c = {};
+  let excused = false;
+  for (const role of roles) {
+    const x = c[role] = p.hsl[role];
+    const d = hueDiff(x[0], m[0]);
+    if (d < r.hue[role][0] - EPS || d > r.hue[role][1] + EPS) fails.push(`hue:${role}`);
+    if (r.sat && Math.abs(x[1] - m[1]) > r.sat[role] + EPS) {
+      if (x[1] < m[1] && Math.abs(x[1] - (gen.techSCap(x[0], x[2]) - 0.01)) <= EPS) excused = true;
+      else fails.push(`sat:${role}`);
+    }
+    const dl = Math.abs(x[2] - m[2]);
+    if (dl < r.light[role][0] - EPS || dl > r.light[role][1] + EPS) fails.push(`light:${role}`);
+  }
+  if (!keepAccent) {
+    if (r.hueGap && hueDiff(c.sub[0], c.accent[0]) < r.hueGap - EPS) fails.push('hueGap');
+    if (r.lightGap && Math.abs(c.sub[2] - c.accent[2]) < r.lightGap - EPS) fails.push('lightGap');
+  }
+  if (excused && fails.length === 0) exc[t.key] = (exc[t.key] || 0) + 1;
+  return fails;
+}
+function isOutNeon(hex) {
+  const [L, C] = lchOf(hex);
+  return C >= 0.20 && L >= 0.65;
+}
+function neonFails(p, keepAccent) {
+  return (keepAccent ? ['sub'] : ['sub', 'accent']).filter(role => R.isNeon(p[role], ruler) || isOutNeon(p[role]));
+}
+
+// ---- B11 表の形（先に見る。形が壊れていれば以降の検査は意味が無い）---------------
+run(() => {
+  const bad = [];
+  const keys = new Set();
+  const num = v => typeof v === 'number' && isFinite(v);
+  const range = v => Array.isArray(v) && v.length === 2 && num(v[0]) && num(v[1]) && v[0] <= v[1];
+  TECHS.forEach((t, i) => {
+    const tag = `#${i} ${t.key}`;
+    ['key', 'name', 'note'].forEach(k => { if (typeof t[k] !== 'string' || !t[k]) bad.push(`${tag}: ${k}`); });
+    if (typeof t.alias !== 'string') bad.push(`${tag}: alias`);
+    if (!num(t.hJit)) bad.push(`${tag}: hJit`);
+    if (keys.has(t.key)) bad.push(`${tag}: key が重なる`);
+    keys.add(t.key);
+    if (!Array.isArray(t.variants) || t.variants.length !== 3) bad.push(`${tag}: variants は3件`);
+    else t.variants.forEach((v, j) => {
+      if (typeof v.label !== 'string' || !v.label) bad.push(`${tag}/v${j}: label`);
+      ['sh', 'ss', 'sl', 'ah', 'as', 'al'].forEach(k => { if (!num(v[k])) bad.push(`${tag}/v${j}: ${k}`); });
+    });
+    const r = t.rule || {};
+    ['sub', 'accent'].forEach(role => {
+      if (!r.hue || !range(r.hue[role])) bad.push(`${tag}: rule.hue.${role}`);
+      if (!r.light || !range(r.light[role])) bad.push(`${tag}: rule.light.${role}`);
+      if (r.sat !== null && !(r.sat && num(r.sat[role]))) bad.push(`${tag}: rule.sat.${role}`);
+    });
+    if (!num(r.hueGap)) bad.push(`${tag}: rule.hueGap`);
+    if (!num(r.lightGap)) bad.push(`${tag}: rule.lightGap`);
+  });
+  check(`B11 技法の表の形（${TECHS.length}行: ${TECHS.map(t => t.key).join('・')}）`, TECHS.length > 0 && bad.length === 0, bad.slice(0, 5).join(' '));
+});
+
+// ---- B1 未指定時の一致の範囲 ------------------------------------------------
+const plain = {};   // `${option}|${word}` → 技法なしの9シード分（B2 以降が使う）
+run(() => {
+  for (const o of Object.keys(GOLDEN_OPTIONS)) for (const w of WORDS) plain[`${o}|${w}`] = gen9(w, GOLDEN_OPTIONS[o]);
+});
+run(() => {
+  let golden = null, err = '';
+  try { golden = Golden.load(); } catch (e) { err = 'ゴールデンが読めない: ' + e.message; }
+  const range = { families: [''], techniques: [''], options: GOLDEN_OPTIONS, words: WORDS, seeds: SEEDS9 };
+  const bad = golden ? Golden.covers(golden, range) : [err || 'ゴールデンが無い: ' + path.relative(ROOT, Golden.GOLDEN_PATH)];
+  check(`B1 未指定時の一致の範囲（${range.families.length}系統×${range.techniques.length}技法×option ${Object.keys(range.options).length}×語${range.words.length}×シード${range.seeds.length}）が共通のゴールデン（${golden ? golden.paletteVersion : '—'}）に入っている（一致そのものは smoke_klk149 G2・G3）`,
+    bad.length === 0, bad.join(' '));
+});
+
+// ---- B2〜B5・B7・B8 共通の入力 -----------------------------------------------
+run(() => {
+  const bad = { B2: [], B3: [], B4: [], B5: [], B7: [], B8: [] };
+  const n = { B2: 0, B3: 0, B4: 0, B5: 0, B7: 0, B8: 0 };
+  for (const t of TECHS139) {
+    const want = t.variants.map(v => `${t.name}・${v.label}`);
+    for (const o of Object.keys(OPTIONS)) for (const w of WORDS) {
+      const base = plain[`${o}|${w}`] || gen9(w, OPTIONS[o]);
+      const got = gen9(w, OPTIONS[o], { technique: t.key, raw: true });
+      const keep = KEEP_ACCENT.includes(o);
+      if (o !== 'same') {
+        const withSame = gen9(w, OPTIONS[o], { technique: t.key, sameHue: true, raw: true });
+        n.B4++;
+        if (JSON.stringify(withSame) !== JSON.stringify(got)) bad.B4.push(`${t.key}/${o}/${w}`);
+      }
+      got.forEach((pals, si) => pals.forEach((p, i) => {
+        const q = base[si][i];
+        const tag = `${t.key}/${o}/${w}/s${SEEDS9[si]}/${i + 1}`;
+        n.B8++;
+        if (p.scheme !== want[i]) bad.B8.push(`${tag}: ${p.scheme}`);
+        n.B2++;
+        const f = ruleFails(t, p, keep);
+        if (f.length) bad.B2.push(`${tag}: ${f.join(',')} ${p.main}/${p.sub}/${p.accent}`);
+        n.B3++;
+        const nf = neonFails(p, keep);
+        if (nf.length) bad.B3.push(`${tag}: ${nf.map(r => r + ' ' + p[r]).join(',')}`);
+        if (o === 'fixed') {
+          n.B5++;
+          if (p.accent !== '#e8590c') bad.B5.push(`${tag}: ${p.accent}`);
+        }
+        if (q.scheme !== TYPE_B) {
+          n.B7++;
+          if (p.main !== q.main || p.bg !== q.bg) bad.B7.push(`${tag}: main ${q.main}→${p.main} bg ${q.bg}→${p.bg}`);
+        }
+      }));
+    }
+  }
+  const excTxt = TECHS139.map(t => `${t.key} ${exc[t.key] || 0}`).join(' / ');
+  check(`B2 定義を満たす（生の HSL・許容差 1e-9。${n.B2}案。彩度の例外: ${excTxt}）`,
+    n.B2 > 0 && bad.B2.length === 0, bad.B2.slice(0, 5).join('\n       '));
+  check(`B3 蛍光なし（物差し・OKLCH C>=0.20 かつ L>=0.65。${n.B3}案）`, n.B3 > 0 && bad.B3.length === 0, bad.B3.slice(0, 5).join(' '));
+  check(`B4 同系色は効かない（技法＋同系色＝技法だけ。${n.B4}組×9シード）`, n.B4 > 0 && bad.B4.length === 0, bad.B4.slice(0, 5).join(' '));
+  check(`B5 固定が勝つ（${n.B5}案のアクセントが #e8590c）`, n.B5 > 0 && bad.B5.length === 0, bad.B5.slice(0, 5).join(' '));
+  check(`B7 メイン・背景は変えない（${n.B7}案）`, n.B7 > 0 && bad.B7.length === 0, bad.B7.slice(0, 5).join(' '));
+  check(`B8 案名が「{技法名}・{バリエーション名}」（${n.B8}案）`, n.B8 > 0 && bad.B8.length === 0, bad.B8.slice(0, 5).join(' '));
+});
+
+// ---- B6 傾向が勝つ ----------------------------------------------------------
+run(() => {
+  const bad = [];
+  let n = 0;
+  for (const key of FAMS) for (const w of WORDS) {
+    const base = gen9(w, {}, { accentfam: key });
+    for (const t of TECHS139) {
+      const got = gen9(w, {}, { accentfam: key, technique: t.key });
+      got.forEach((pals, si) => pals.forEach((p, i) => {
+        n++;
+        if (p.accent !== base[si][i].accent) bad.push(`${key}/${t.key}/${w}/s${SEEDS9[si]}/${i + 1}: ${base[si][i].accent}→${p.accent}`);
+      }));
+    }
+  }
+  check(`B6 アクセントの傾向が勝つ（${n}案のアクセントが技法なしと一致）`, n === 14 * TECHS139.length * WORDS.length * 9 * 3 && bad.length === 0, bad.slice(0, 5).join(' '));
+});
+
+// ---- B9 金属 ----------------------------------------------------------------
+run(() => {
+  const METAL6 = [['gold', 'yellow'], ['gold', 'pink'], ['gold', 'green'],
+                  ['silver', 'cool'], ['silver', 'warm'], ['silver', 'gunmetal']];
+  const bad = [];
+  let n = 0;
+  for (const t of TECHS139) {
+    const want = t.variants.map(v => `${t.name}・${v.label}`);
+    for (const [colorfam, mv] of METAL6) for (const w of WORDS) {
+      gen9(w, { colorfam, mv }, { technique: t.key, raw: true }).forEach((pals, si) => pals.forEach((p, i) => {
+        n++;
+        const tag = `${t.key}/${colorfam}-${mv}/${w}/s${SEEDS9[si]}/${i + 1}`;
+        if (p.scheme !== want[i]) bad.push(`${tag}: 案名 ${p.scheme}`);
+        const f = ruleFails(t, p, false);
+        if (f.length) bad.push(`${tag}: ${f.join(',')}`);
+        const nf = neonFails(p, false);
+        if (nf.length) bad.push(`${tag}: 蛍光 ${nf.join(',')}`);
+      }));
+    }
+  }
+  check(`B9 金属メイン: 案名・定義・蛍光なし（${n}案）`, n === TECHS139.length * 6 * WORDS.length * 9 * 3 && bad.length === 0, bad.slice(0, 5).join(' '));
+});
+
+// ---- B10 明るい案を混ぜる語 --------------------------------------------------
+run(() => {
+  const kw = gen.keywords();
+  const words = Object.values(kw).flatMap(cat => Object.keys(cat).filter(w => cat[w].lightBgs));
+  const bad = [];
+  let n = 0;
+  for (const t of TECHS139) for (const word of words) for (let seed = 1; seed <= 32; seed++) for (const colorfam of [undefined, 'gold', 'silver']) {
+    gen.generate({ labels: [word], seed, colorfam, technique: t.key, raw: true }).forEach((p, i) => {
+      n++;
+      const tag = `${t.key}/${word}/s${seed}/${colorfam || '-'}/${i + 1}`;
+      const f = ruleFails(t, p, false);
+      if (f.length) bad.push(`${tag}: ${f.join(',')}`);
+      const nf = neonFails(p, false);
+      if (nf.length) bad.push(`${tag}: 蛍光 ${nf.join(',')}`);
+    });
+  }
+  check(`B10 明るい案を混ぜる${words.length}語: 定義・蛍光なし（${n}案）`, words.length === 11 && n > 0 && bad.length === 0, bad.slice(0, 5).join(' '));
+});
+
+// ---- B12 暗い・明るい＋高コントラスト（tester 差し戻し 1 の回帰）-------------------
+// 明るさ ±100 × コントラスト +50・+100 × 表示モード3種 × 語44 × シード（初期・1〜9）× 4技法で B2・B3
+run(() => {
+  const SEEDS10 = [gen.initialSeed].concat(Array.from({ length: 9 }, (_, i) => i + 1));
+  const bad = [];
+  let n = 0;
+  for (const t of TECHS139) for (const light of [-100, 100]) for (const contrast of [50, 100]) for (const disp of ['auto', 'dark', 'light']) {
+    for (const w of WORDS) for (const seed of SEEDS10) {
+      gen.generate({ labels: w === NO_WORD ? [] : [w], seed, disp, sliders: { light, contrast }, technique: t.key, raw: true }).forEach((p, i) => {
+        n++;
+        const tag = `${t.key}/明るさ${light}/コントラスト${contrast}/${disp}/${w}/s${seed}/${i + 1}`;
+        const f = ruleFails(t, p, false);
+        if (f.length) bad.push(`${tag}: ${f.join(',')} ${p.main}/${p.sub}/${p.accent}`);
+        const nf = neonFails(p, false);
+        if (nf.length) bad.push(`${tag}: 蛍光 ${nf.join(',')}`);
+      });
+    }
+  }
+  check(`B12 暗い・明るい＋高コントラスト: 定義・蛍光なし（${n}案）`, n === TECHS139.length * 2 * 2 * 3 * WORDS.length * 10 * 3 && bad.length === 0,
+    bad.slice(0, 5).join('\n       '));
+});
+
+// ---- B13 基準カラーの明度の総当たり（tester 差し戻し 1 の回帰）---------------------
+// 基準カラー（色相5 × 彩度3 × 明度 0〜1 を41段）× コントラスト5段 × 表示モード3種 × シード1〜3 × 4技法で B2・B3
+run(() => {
+  const hex = (h, s, l) => {
+    const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+    return '#' + f(0) + f(8) + f(4);
+  };
+  const bad = [];
+  let n = 0;
+  for (const t of TECHS139) for (let i = 0; i <= 40; i++) for (const h of [0, 60, 120, 200, 280]) for (const s of [0, 0.3, 0.9]) {
+    const baseHex = hex(h, s, i / 40);
+    for (const contrast of [-100, -50, 0, 50, 100]) for (const disp of ['auto', 'dark', 'light']) for (let seed = 1; seed <= 3; seed++) {
+      gen.generate({ labels: [], seed, disp, baseHex, sliders: { contrast }, technique: t.key, raw: true }).forEach((p, k) => {
+        n++;
+        const tag = `${t.key}/${baseHex}/コントラスト${contrast}/${disp}/s${seed}/${k + 1}`;
+        const f = ruleFails(t, p, false);
+        if (f.length) bad.push(`${tag}: ${f.join(',')} ${p.main}/${p.sub}/${p.accent}`);
+        const nf = neonFails(p, false);
+        if (nf.length) bad.push(`${tag}: 蛍光 ${nf.join(',')}`);
+      });
+    }
+  }
+  check(`B13 基準カラーの明度の総当たり: 定義・蛍光なし（${n}案）`, n === TECHS139.length * 41 * 5 * 3 * 5 * 3 * 3 * 3 && bad.length === 0,
+    bad.slice(0, 5).join('\n       '));
+});
+
+console.log('='.repeat(72));
+console.log('KLK-139 配色の技法 動的検査（B1-B13）');
+console.log('='.repeat(72));
+for (const r of results) console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.name}${r.ok || !r.detail ? '' : '\n       ' + r.detail}`);
+const fails = results.filter(r => !r.ok).length;
+console.log('-'.repeat(72));
+console.log(`${results.length - fails}/${results.length} PASS`);
+process.exit(fails ? 1 : 0);

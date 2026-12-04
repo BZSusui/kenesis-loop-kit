@@ -1,0 +1,2581 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ムードカラー ジェネレーター v1.9</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --line: #e3e6ea;
+    --ink: #1f2933;
+    --muted: #6b7480;
+    --accent: #3b6ef6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.6;
+  }
+  header {
+    padding: 28px 20px 16px;
+    text-align: center;
+  }
+  header h1 { margin: 0 0 6px; font-size: 22px; }
+  header h1 small { font-size: 12px; font-weight: 600; color: var(--muted); vertical-align: 2px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 16px 60px;
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 20px;
+  }
+  @media (max-width: 860px) {
+    .wrap { grid-template-columns: minmax(0, 1fr); }
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .panel h2 {
+    font-size: 13px;
+    letter-spacing: .04em;
+    color: var(--muted);
+    margin: 0 0 12px;
+    text-transform: uppercase;
+  }
+  /* 折りたたみセクション */
+  .sec { border-bottom: 1px solid var(--line); }
+  .sec:last-of-type { border-bottom: 0; }
+  .sec > summary {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 2px;
+    cursor: pointer; user-select: none;
+    list-style: none;
+  }
+  .sec > summary::-webkit-details-marker { display: none; }
+  .sec > summary::before {
+    content: '▸';
+    color: var(--muted); font-size: 11px;
+    transition: transform .15s;
+  }
+  .sec[open] > summary::before { transform: rotate(90deg); }
+  .sec .sec-title {
+    flex: 1;
+    font-size: 13px; letter-spacing: .04em;
+    color: var(--muted); text-transform: uppercase;
+  }
+  /* KLK-148: 長い要約は省略（…）せず、右寄せのまま折り返す（省略で金属の色味の名前が旧表記に見えたため） */
+  .sec .sum-state {
+    font-size: 11px; font-weight: 600; color: var(--accent);
+    max-width: 50%; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; text-align: right; line-height: 1.4;
+  }
+  .sec .sec-body { padding: 2px 2px 16px; }
+  .sec-tools { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+  .sec-tools button {
+    flex: 0 0 auto;
+    padding: 4px 12px;
+    font-size: 11px; font-weight: 500;
+    border: 1px solid var(--line); border-radius: 999px;
+    background: #fff; color: var(--muted);
+    cursor: pointer;
+  }
+  .sec-tools button:hover { color: var(--ink); border-color: var(--muted); }
+
+  .kw-group { margin-bottom: 14px; }
+  .kw-group > span {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    position: relative;
+    cursor: pointer;
+    user-select: none;
+  }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip span {
+    display: inline-block;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 13px;
+    background: #fbfbfc;
+    transition: background-color .15s, color .15s, border-color .15s;
+  }
+  .chip input:checked + span {
+    background: var(--ink);
+    color: #fff;
+    border-color: var(--ink);
+  }
+  /* KLK-150: キーボードで移ったチップに枠を出す（マウスで押したときは出ない）。
+     WCAG 2.2 の 2.4.7・1.4.11。枠 #3b6ef6 / 白 4.42:1・#f6f7f9 4.13:1・選択中の黒地 #1f2933 3.34:1。
+     強制色モードでも消えないよう box-shadow ではなく outline で描く */
+  .chip input:focus-visible + span {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .chip.color i {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: -1px;
+    border: 1px solid rgba(0,0,0,.18);
+  }
+  .chip.color i.none {
+    background: #fff;
+    background-image: linear-gradient(135deg, transparent 44%, #e35050 44%, #e35050 56%, transparent 56%);
+  }
+  /* ゴールド・シルバーの色味サブ選択 */
+  .mv {
+    flex-basis: 100%;
+    margin-top: 6px; padding-top: 10px;
+    border-top: 1px dashed var(--line);
+  }
+  .mv[hidden], .mv-group[hidden] { display: none; }
+  .mv-group > span {
+    display: block;
+    font-size: 12px; color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .slider { margin: 16px 0; }
+  .slider label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .slider input[type=range] { width: 100%; }
+  .btn-row { display: flex; gap: 10px; margin-top: 18px; }
+  .btn-row + .btn-row { margin-top: 10px; }
+  button {
+    flex: 1;
+    padding: 11px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #gen { background: var(--accent); color: #fff; }
+  #share { background: #eef0f3; color: var(--ink); padding: 11px 14px; font-size: 13px; }
+  #reset { background: #eef0f3; color: var(--ink); padding: 11px 16px; }
+
+  .basecolor { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .basecolor .toggle { flex-basis: 100%; font-size: 13px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .basecolor input[type=color] {
+    width: 40px; height: 34px; padding: 0; border: 1px solid var(--line);
+    border-radius: 8px; background: none; cursor: pointer;
+  }
+  .basecolor input[type=text] {
+    flex: 1; min-width: 110px; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 8px; font-family: ui-monospace, Menlo, monospace; font-size: 13px;
+  }
+  .basecolor.off input[type=color],
+  .basecolor.off input[type=text] { opacity: .4; pointer-events: none; }
+  .basecolor .presets { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
+  .basecolor .presets button {
+    flex: 0 0 auto; padding: 5px 10px; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--line); border-radius: 999px; background: #fff;
+    cursor: pointer; display: flex; align-items: center; gap: 6px;
+  }
+  .basecolor .presets button i {
+    width: 12px; height: 12px; border-radius: 50%;
+    border: 1px solid rgba(0,0,0,.18); display: inline-block;
+  }
+  .basecolor.off .presets { opacity: .4; pointer-events: none; }
+  .basecolor + .basecolor { margin-top: 14px; }
+
+  /* カラーチップ微調整モーダル */
+  .editor-overlay {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(15, 20, 26, .45);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .editor-overlay[hidden] { display: none; }
+  .editor {
+    background: var(--card); border-radius: 14px;
+    width: 300px; max-width: 100%;
+    padding: 16px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+  }
+  .editor-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px;
+  }
+  .editor-head b { font-size: 13px; }
+  .editor-head button {
+    flex: 0 0 auto; background: none; border: 0;
+    font-size: 18px; line-height: 1; cursor: pointer;
+    color: var(--muted); padding: 2px 6px;
+  }
+  .editor-swatch {
+    height: 64px; border-radius: 10px; border: 1px solid var(--line);
+    display: flex; align-items: flex-end; padding: 8px 10px;
+    font-family: ui-monospace, Menlo, monospace; font-size: 12px;
+    margin-bottom: 10px;
+  }
+  .editor input[type=text] {
+    width: 100%; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 8px;
+    font-family: ui-monospace, Menlo, monospace; font-size: 13px;
+    margin-bottom: 4px;
+  }
+  .editor .btn-row { margin-top: 12px; }
+  .editor .btn-row button { background: #eef0f3; color: var(--ink); font-size: 13px; padding: 9px; flex: 1; }
+  .editor .btn-row #edCopy { background: var(--accent); color: #fff; }
+  .editor-note { margin: 10px 0 0; font-size: 11px; color: var(--muted); }
+
+  .toggle-row {
+    display: flex; align-items: flex-start; gap: 6px;
+    font-size: 13px; cursor: pointer;
+  }
+  .toggle-row input { margin-top: 4px; }
+
+  /* 可読性チェック（コントラスト比バッジ） */
+  .contrast-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .contrast-row > small { color: var(--muted); font-size: 11px; margin-right: 2px; }
+  .cbadge {
+    font-size: 11px; padding: 3px 9px; border-radius: 999px; font-weight: 600;
+    cursor: default;
+  }
+  .cbadge.aaa { background: #e2f5e9; color: #157f3d; }
+  .cbadge.aa  { background: #e3effd; color: #1d5fbf; }
+  .cbadge.lg  { background: #fdf0dd; color: #b26a00; }
+  .cbadge.ng  { background: #fde3e3; color: #c22525; }
+
+  /* コピー形式の切替（出力パネルの外・再描画対象外のグローバルUI） */
+  #outputTools {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 12px;
+  }
+  #outputTools[hidden] { display: none; }
+  #outputTools > span { font-size: 12px; color: var(--muted); }
+  #outputTools .chip span { padding: 5px 12px; font-size: 12px; }
+  /* KLK-148: 技法の注記の写し（配色案の上。「配色の傾向」欄を開かなくても見える）。
+     文字 #1f2933 / 背景 #eef3fe = 13.27:1、左の線 #3b6ef6 / 背景 #eef3fe = 3.98:1 */
+  .out-note {
+    margin: 0 0 12px; padding: 8px 12px; font-size: 13px; color: var(--ink);
+    background: #eef3fe; border-left: 4px solid var(--accent); border-radius: 8px;
+  }
+  .out-note[hidden] { display: none; }
+
+  .patterns { display: grid; gap: 16px; }
+  .pattern {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .pattern-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .pattern-head b { font-size: 14px; flex: 0 0 auto; }
+  .pattern-head small { color: var(--muted); font-size: 12px; flex: 1; min-width: 0; text-align: right; margin: 0 10px; }
+  .pattern-head .css-copy {
+    flex: 0 0 auto;
+    padding: 5px 12px;
+    font-size: 11px; font-weight: 600;
+    border: 1px solid var(--line); border-radius: 999px;
+    background: #fff; color: var(--muted);
+    cursor: pointer;
+  }
+  .pattern-head .css-copy:hover { color: var(--ink); border-color: var(--muted); }
+  .pattern-head .send-gen {
+    flex: 0 0 auto;
+    padding: 5px 12px;
+    font-size: 11px; font-weight: 600;
+    border: 1px solid var(--line); border-radius: 999px;
+    background: #fff; color: var(--muted);
+    cursor: pointer;
+  }
+  .pattern-head .send-gen:hover { color: var(--ink); border-color: var(--muted); }
+  .swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sw {
+    aspect-ratio: 3 / 2;
+    min-width: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 10px;
+    cursor: pointer;
+    position: relative;
+    /* KLK-151: button にしたので、全体の button 規則とブラウザ既定を打ち消して今の見た目に揃える */
+    border: 0; border-radius: 0; margin: 0; font: inherit; text-align: left;
+    appearance: none;
+  }
+  .sw .role {
+    font-size: 11px;
+    opacity: .85;
+    font-weight: 600;
+  }
+  .sw .hex {
+    font-size: 12px;
+    font-family: ui-monospace, Menlo, monospace;
+    letter-spacing: 0;
+  }
+  .sw:hover { outline: 2px solid rgba(0,0,0,.25); outline-offset: -2px; }
+  /* KLK-151: キーボードで移った四角に内側の2重線（外周 --ink・その内側 白）。マウスで押したときは出ない。
+     WCAG 2.2 の 2.4.7・1.4.11。どの色の四角でもどちらかの線が 3.84:1 以上。
+     :hover より後に置き、フォーカス中にマウスを重ねても濃い線のまま */
+  .sw:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px #fff;
+  }
+  /* 70:25:5 の面積比バー */
+  .ratio-bar { display: flex; border-top: 1px solid var(--line); }
+  .ratio-bar span {
+    display: flex; align-items: center; justify-content: center;
+    height: 20px; font-size: 10px; font-weight: 600;
+    overflow: hidden; white-space: nowrap;
+  }
+
+  /* モック例の見出し（スウォッチ・比率バーとモックを分離する白帯） */
+  .mock-head {
+    background: var(--card);
+    border-top: 1px solid var(--line);
+    padding: 8px 16px;
+    font-size: 11px; letter-spacing: .04em; font-weight: 600;
+    color: var(--muted);
+  }
+
+  /* サイト風モックプレビュー（余白を吸収して伸びる） */
+  .mock {
+    flex: 1;
+    display: flex; flex-direction: column;
+    border-top: 1px solid var(--line);
+    min-height: 190px;
+  }
+  .mock-nav {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 6px;
+    padding: 8px 14px;
+  }
+  .mock-nav b {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; letter-spacing: .06em;
+  }
+  .mock-logo-mark {
+    width: 14px; height: 14px; border-radius: 4px;
+    display: inline-block; flex: 0 0 auto;
+  }
+  .mock-gnav { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 10px; }
+  .mock-gnav > span { opacity: .75; }
+  .mock-gnav .mock-navbtn {
+    opacity: 1;
+    padding: 4px 10px; border-radius: 5px; font-weight: 600;
+  }
+  .mock-hero {
+    flex: 1;
+    display: flex; flex-direction: column; justify-content: center; gap: 6px;
+    padding: 12px 14px;
+  }
+  .mock-hero b { font-size: 15px; }
+  .mock-hero small { font-size: 11px; opacity: .8; }
+  .mock-btn {
+    align-self: flex-start;
+    font-size: 11px; font-weight: 600;
+    padding: 6px 14px; border-radius: 6px; margin-top: 4px;
+  }
+  .mock-cards {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    padding: 0 14px 12px;
+  }
+  .mock-card {
+    border-radius: 6px; padding: 8px;
+    font-size: 10px; min-height: 42px;
+  }
+  .mock-footer { padding: 6px 14px; font-size: 10px; }
+  .empty {
+    color: var(--muted);
+    text-align: center;
+    padding: 40px 20px;
+    border: 1px dashed var(--line);
+    border-radius: 14px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>ムードカラー ジェネレーター <small>v1.9</small></h1>
+  <p>言葉と割合から、メイン / サブ / アクセント / 背景の配色を3案つくります</p>
+</header>
+
+<div class="wrap">
+  <!-- 入力パネル -->
+  <div class="panel">
+    <details class="sec" open>
+      <summary><span class="sec-title">メインカラーの傾向（カラー）</span><span class="sum-state" id="sumColor"></span></summary>
+      <div class="sec-body">
+        <div id="colorfam" class="chips"></div>
+      </div>
+    </details>
+    <details class="sec">
+      <summary><span class="sec-title">アクセントカラーの傾向（カラー）</span><span class="sum-state" id="sumAccentFam"></span></summary>
+      <div class="sec-body">
+        <div id="accentfam" class="chips"></div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">トーン（色調）</span><span class="sum-state" id="sumTone"></span></summary>
+      <div class="sec-body">
+        <div id="tones" class="chips"></div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">色の系統</span><span class="sum-state" id="sumFamily"></span></summary>
+      <div class="sec-body">
+        <div id="family" class="chips"></div>
+        <p class="editor-note" id="famNote" hidden></p>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">言葉を選ぶ</span><span class="sum-state" id="sumKw"></span></summary>
+      <div class="sec-body">
+        <div id="keywords"></div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">基準カラー（任意）</span><span class="sum-state" id="sumBase"></span></summary>
+      <div class="sec-body">
+        <div class="basecolor off" id="basecolor">
+          <label class="toggle"><input type="checkbox" id="useBase"> メインカラーを指定して基準にする</label>
+          <input type="color" id="basePick" value="#3b6ef6">
+          <input type="text" id="baseHex" value="#3b6ef6" spellcheck="false">
+        </div>
+        <div class="basecolor off" id="accentcolor">
+          <label class="toggle"><input type="checkbox" id="useAccent"> アクセントカラーを指定して固定する</label>
+          <input type="color" id="accentPick" value="#e8590c">
+          <input type="text" id="accentHex" value="#e8590c" spellcheck="false">
+        </div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">背景カラー（任意）</span><span class="sum-state" id="sumBg"></span></summary>
+      <div class="sec-body">
+        <div class="basecolor off" id="bgcolor">
+          <label class="toggle"><input type="checkbox" id="useBg"> 背景色を指定する（白・薄ベージュなど）</label>
+          <input type="color" id="bgPick" value="#faf8f3">
+          <input type="text" id="bgHex" value="#faf8f3" spellcheck="false">
+          <div class="presets" id="bgPresets"></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">配色の傾向</span><span class="sum-state" id="sumMood"></span></summary>
+      <div class="sec-body">
+        <div id="technique" class="chips"></div>
+        <label class="toggle-row">
+          <input type="checkbox" id="sameHue">
+          同系色でまとめる（アクセントを補色にせず、メインと同系統の色相に寄せる）
+        </label>
+        <p class="editor-note" id="techNote" hidden></p>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">割合を決める</span><span class="sum-state" id="sumRatio"></span></summary>
+      <div class="sec-body">
+        <div class="sec-tools">
+          <button type="button" id="sliderReset">スライダーを初期値に戻す</button>
+        </div>
+        <div class="slider">
+          <label><span>暖色</span><span>寒色</span></label>
+          <input type="range" id="warm" min="-100" max="100" value="0">
+        </div>
+        <div class="slider">
+          <label><span>男性向け</span><span>女性向け</span></label>
+          <input type="range" id="gender" min="-100" max="100" value="0">
+        </div>
+        <div class="slider">
+          <label><span>カジュアル</span><span>フォーマル</span></label>
+          <input type="range" id="formal" min="-100" max="100" value="0">
+        </div>
+        <div class="slider">
+          <label><span>暗い</span><span>明るい</span></label>
+          <input type="range" id="light" min="-100" max="100" value="0">
+        </div>
+        <div class="slider">
+          <label><span>モノクロ</span><span>ビビッド</span></label>
+          <input type="range" id="vivid" min="-100" max="100" value="0">
+        </div>
+        <div class="slider">
+          <label><span>純色</span><span>中間色（くすみ）</span></label>
+          <input type="range" id="muted" min="0" max="100" value="0">
+        </div>
+        <div class="slider">
+          <label><span>低コントラスト</span><span>高コントラスト</span></label>
+          <input type="range" id="contrast" min="-100" max="100" value="0">
+        </div>
+        <div class="slider">
+          <label><span>キッズ</span><span>シニア</span></label>
+          <input type="range" id="age" min="-100" max="100" value="0">
+        </div>
+        <div class="slider">
+          <label><span>春・夏</span><span>秋・冬</span></label>
+          <input type="range" id="season" min="-100" max="100" value="0">
+        </div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">表示モード</span><span class="sum-state" id="sumDisp"></span></summary>
+      <div class="sec-body">
+        <div id="dispmode" class="chips">
+          <label class="chip"><input type="radio" name="dispmode" value="auto" checked><span>自動</span></label>
+          <label class="chip"><input type="radio" name="dispmode" value="light"><span>ライト</span></label>
+          <label class="chip"><input type="radio" name="dispmode" value="dark"><span>ダーク</span></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="sec-title">色覚多様性チェック</span><span class="sum-state" id="sumCvd"></span></summary>
+      <div class="sec-body">
+        <label class="toggle-row">
+          <input type="checkbox" id="cvdCheck">
+          色の区別しにくさを判定する（P型・D型の色覚をシミュレートし、見分けにくい組み合わせに警告を出す）
+        </label>
+      </div>
+    </details>
+
+    <div class="btn-row">
+      <button id="gen">配色を生成</button>
+    </div>
+    <div class="btn-row">
+      <button id="share" type="button">URLをコピー</button>
+      <button id="reset">リセット</button>
+    </div>
+  </div>
+
+  <!-- 出力パネル -->
+  <div class="output-col">
+    <!-- コピー形式の切替（#output の外＝paintOutput の再描画対象外に置き、選択状態を保持する） -->
+    <div id="outputTools" hidden>
+      <span>コピー形式:</span>
+      <label class="chip"><input type="radio" name="copyfmt" value="cssvars" checked><span>CSS変数</span></label>
+      <label class="chip"><input type="radio" name="copyfmt" value="hexlist"><span>HEX一覧</span></label>
+    </div>
+    <!-- KLK-148: 技法の注記の写し（#output の外＝paintOutput の再描画で消えない。中身と表示は render が決める） -->
+    <p id="techNoteOut" class="out-note" hidden></p>
+    <!-- KLK-145: 色の系統の注記の写し（技法の注記の下。中身と表示は render が決める） -->
+    <p id="famNoteOut" class="out-note" hidden></p>
+    <div id="output" class="patterns">
+      <div class="empty">言葉を選ぶか、スライダーを動かして「配色を生成」を押してください。</div>
+    </div>
+  </div>
+</div>
+
+<!-- カラーチップ微調整モーダル -->
+<div id="editor" class="editor-overlay" hidden>
+  <div class="editor" role="dialog" aria-modal="true" aria-labelledby="edTitle">
+    <div class="editor-head"><b id="edTitle">色を調整</b><button type="button" id="edClose" aria-label="閉じる">×</button></div>
+    <div class="editor-swatch" id="edSwatch"><span id="edHexLabel"></span></div>
+    <input type="text" id="edHex" spellcheck="false">
+    <div class="slider">
+      <label><span>色相 H</span><span id="edHv"></span></label>
+      <input type="range" id="edH" min="0" max="360" value="0">
+    </div>
+    <div class="slider">
+      <label><span>彩度 S</span><span id="edSv"></span></label>
+      <input type="range" id="edS" min="0" max="100" value="0">
+    </div>
+    <div class="slider">
+      <label><span>明度 L</span><span id="edLv"></span></label>
+      <input type="range" id="edL" min="0" max="100" value="0">
+    </div>
+    <div class="btn-row">
+      <button type="button" id="edCopy">HEXをコピー</button>
+      <button type="button" id="edReset">元に戻す</button>
+    </div>
+    <p class="editor-note">※ 配色を再生成すると微調整はリセットされます</p>
+  </div>
+</div>
+
+<script>
+/* ===== キーワード辞書 =====================================================
+   各語に、色相(h)・彩度(s 0-1)・明度(l 0-1)の傾向と、
+   3軸(warm: 暖-寒, gender: 男-女, formal: カジュアル-フォーマル)の寄与を持たせる。
+   軸は -1(左) 〜 +1(右)。ここが「言葉→色」の心臓部で、ここを育てていく。
+   hint（任意）: 語ごとの生成の味付け。WORD_HINTS を参照（KLK-140）。
+   lightBgs（任意）: 暗い背景の3案に混ぜる明るい背景の案の数。lightBgsScope で金属だけ／金属以外だけに絞る（KLK-140 改善ループ2）。 */
+const KEYWORDS = {
+  '印象': {
+    'きれい':   { h: 200, s: .50, l: .66, warm: -.3, gender: +.2, formal: +.3 },
+    'かわいい': { h: 340, s: .70, l: .76, warm: +.4, gender: +.9, formal: -.6 },
+    '上品':     { h: 300, s: .30, l: .60, warm:  0,  gender: +.4, formal: +.7 },
+    'クール':   { h: 205, s: .58, l: .42, warm: -.7, gender: -.4, formal: +.4, lightBgs: 1, lightBgsScope: 'metal' },
+    'さわやか': { h: 165, s: .58, l: .64, warm: -.3, gender: +.1, formal: -.1 },
+    '楽しい':   { h:  48, s: .85, l: .64, warm: +.5, gender: +.2, formal: -.8 },
+    '清楚':     { h: 190, s: .28, l: .80, warm: -.2, gender: +.4, formal: +.3 },
+    '華やか':   { h: 330, s: .72, l: .62, warm: +.3, gender: +.6, formal: -.1 },
+    'シンプル': { h: 210, s: .10, l: .72, warm: -.1, gender:  0,  formal: +.5 },
+    'ポップ':   { h:  55, s: .90, l: .66, warm: +.5, gender: +.2, formal: -.9 },
+    'エレガント': { h: 320, s: .30, l: .66, warm:  0,  gender: +.7, formal: +.6, hint: 'elegantBeige' },
+    'かっこいい': { h: 220, s: .08, l: .28, warm: -.4, gender: -.5, formal: +.3, hint: 'coolAccent', lightBgs: 1 },
+  },
+  '性格・信頼': {
+    '誠実':     { h: 220, s: .52, l: .46, warm: -.5, gender: -.3, formal: +.6 },
+    '落ち着き': { h: 210, s: .30, l: .46, warm: -.4, gender:  0,  formal: +.5 },
+    '優しい':   { h:  22, s: .45, l: .78, warm: +.5, gender: +.6, formal: -.2 },
+    '力強い':   { h:   2, s: .68, l: .36, warm: +.4, gender: -.7, formal: +.3, lightBgs: 1, lightBgsScope: 'metal' },
+    '情熱':     { h:   5, s: .88, l: .50, warm: +.9, gender: -.1, formal: -.2 },
+    '元気':     { h:  35, s: .85, l: .60, warm: +.9, gender:  0,  formal: -.7 },
+    '安心':     { h: 145, s: .40, l: .62, warm:  0,  gender: +.2, formal: +.2 },
+    '知的':     { h: 230, s: .35, l: .42, warm: -.5, gender: -.2, formal: +.7, lightBgs: 2 },
+    '親しみ':   { h:  40, s: .65, l: .66, warm: +.7, gender: +.2, formal: -.5 },
+  },
+  'スタイル': {
+    '高級':     { h: 275, s: .35, l: .26, warm: -.1, gender: -.2, formal: +.9, hint: 'luxShine', lightBgs: 1, lightBgsScope: 'nonMetal' },
+    'ナチュラル':{ h:  90, s: .40, l: .55, warm: +.1, gender: +.1, formal: -.2 },
+    'モダン':   { h: 185, s: .24, l: .45, warm: -.2, gender: -.2, formal: +.6 },
+    'レトロ':   { h:  30, s: .55, l: .50, warm: +.6, gender:  0,  formal:  0 },
+    '清潔':     { h: 195, s: .34, l: .80, warm: -.4, gender:  0,  formal: +.3 },
+    '神秘的':   { h: 270, s: .50, l: .32, warm: -.2, gender: +.2, formal: +.5, lightBgs: 1, lightBgsScope: 'metal' },
+    '温かい':   { h:  25, s: .65, l: .62, warm: +.9, gender: +.2, formal: -.3 },
+    'やわらか': { h:  45, s: .40, l: .82, warm: +.3, gender: +.5, formal: -.4 },
+    '和風':     { h:   8, s: .32, l: .38, warm: +.4, gender: -.1, formal: +.5, lightBgs: 2 },
+    '北欧':     { h:  40, s: .20, l: .72, warm: +.1, gender: +.2, formal: +.2 },
+    'ヴィンテージ':{ h: 28, s: .45, l: .44, warm: +.5, gender: -.1, formal: +.2 },
+    'スタイリッシュ':{ h: 210, s: .06, l: .35, warm: -.3, gender: -.2, formal: +.6, hint: 'coolAccent', lightBgs: 2 },
+    'ダーク':   { h: 230, s: .30, l: .20, warm: -.2, gender: -.3, formal: +.4 },
+  },
+  // muuuuu.org のカテゴリー検索を参考にした「業種・ジャンル」。
+  // 各業種で実際に多い配色の傾向を種として持たせる（今後の拡張ポイント）。
+  'ジャンル（業種）': {
+    'コーポレート':     { h: 215, s: .55, l: .42, warm: -.5, gender: -.2, formal: +.8, lightBgs: 2 },
+    'カフェ・飲食':     { h:  25, s: .50, l: .48, warm: +.7, gender: +.1, formal: -.1 },
+    '美容・コスメ':     { h: 345, s: .35, l: .74, warm: +.3, gender: +.8, formal: +.2 },
+    '医療・クリニック': { h: 190, s: .45, l: .60, warm: -.4, gender:  0,  formal: +.4 },
+    'テック・IT':       { h: 250, s: .55, l: .46, warm: -.3, gender: -.2, formal: +.5 },
+    'ファッション':     { h: 280, s: .08, l: .24, warm: -.1, gender: +.1, formal: +.7, lightBgs: 2 },
+    'キッズ・教育':     { h:  45, s: .82, l: .66, warm: +.6, gender: +.3, formal: -.8 },
+    'ネイチャー・環境': { h: 130, s: .45, l: .48, warm:  0,  gender: +.1, formal:  0 },
+    'ラグジュアリー':   { h:  45, s: .55, l: .30, warm: +.3, gender:  0,  formal: +.9, lightBgs: 1 },
+  },
+};
+
+/* ===== カラー（メインの色系統） =========================================
+   muuuuu.org の「カラー」カテゴリ相当。選ぶとメインの色相を固定寄りにする。
+   mono=無彩色寄り / colorful=生成のたびに色相が変わる。 */
+const COLORS = [
+  { key: 'red',      name: 'レッド',           h:   5, s: .75, l: .50 },
+  { key: 'pink',     name: 'ピンク',           h: 340, s: .65, l: .70 },
+  { key: 'orange',   name: 'オレンジ',         h:  28, s: .80, l: .55 },
+  { key: 'yellow',   name: 'イエロー',         h:  48, s: .85, l: .60 },
+  { key: 'ygreen',   name: 'イエローグリーン', h:  80, s: .60, l: .55 },
+  { key: 'green',    name: 'グリーン',         h: 135, s: .50, l: .45 },
+  { key: 'teal',     name: 'ミント・水色',     h: 185, s: .55, l: .60 },
+  { key: 'blue',     name: 'ブルー',           h: 210, s: .60, l: .50 },
+  { key: 'navy',     name: 'ネイビー',         h: 225, s: .55, l: .32 },
+  { key: 'purple',   name: 'パープル',         h: 275, s: .45, l: .50 },
+  { key: 'brown',    name: 'ブラウン',         h:  25, s: .40, l: .38 },
+  { key: 'beige',    name: 'ベージュ',         h:  38, s: .30, l: .78 },
+  { key: 'gold',     name: 'ゴールド',         h:  46, s: .60, l: .54, metallic: true },
+  { key: 'silver',   name: 'シルバー',         h: 210, s: .07, l: .72, metallic: true },
+  { key: 'mono',     name: 'モノトーン',       h: 220, s: .00, l: .50, mono: true },
+  { key: 'colorful', name: 'カラフル',         h:   0, s: .70, l: .55, colorful: true },
+];
+
+/* ===== 金属色（metallic）の色味バリエーション ============================
+   band = 金属らしく見える S/L の帯（lDark は暗背景用）。後段の変換で帯から
+   外れた分は clampMetalBand で丸める。partners = 実務の定番の相性ペア
+   （サブ・アクセントはスキーム導出でなくこの表から作る）。 */
+const METALLICS = {
+  gold: {
+    label: 'ゴールドの色味',
+    variants: [
+      { key: 'yellow', name: '黄み',   h: 46, s: .60, l: .54,
+        band: { hTol: 10, s: [.40, .75], l: [.44, .62], lDark: [.55, .72] },
+        partners: [
+          { name: 'ネイビー',       accent: [222, .48, .24], sub: [222, .18, .88] },
+          { name: 'ダークブラウン', accent: [ 25, .45, .22], sub: [ 30, .25, .86] },
+          { name: 'チャコール×白',  accent: [220, .10, .16], sub: [ 45, .15, .90] },
+        ] },
+      { key: 'pink',   name: '赤み',   h: 28, s: .45, l: .62,
+        band: { hTol: 10, s: [.32, .60], l: [.52, .70], lDark: [.60, .76] },
+        partners: [
+          { name: 'チョコブラウン', accent: [ 20, .40, .24], sub: [ 20, .20, .88] },
+          { name: 'ブルーグレー',   accent: [230, .12, .20], sub: [340, .12, .90] },
+          { name: 'ボルドー',       accent: [350, .45, .28], sub: [ 30, .20, .88] },
+        ] },
+      { key: 'green',  name: '緑み',   h: 60, s: .42, l: .48,
+        band: { hTol: 10, s: [.30, .60], l: [.40, .56], lDark: [.52, .68] },
+        partners: [
+          { name: 'ダークブラウン',   accent: [ 28, .42, .20], sub: [ 50, .18, .86] },
+          { name: 'ディープグリーン', accent: [150, .35, .20], sub: [ 70, .15, .88] },
+          { name: 'ネイビー',         accent: [225, .40, .22], sub: [ 55, .14, .90] },
+        ] },
+    ],
+  },
+  silver: {
+    label: 'シルバーの色味',
+    variants: [
+      { key: 'cool', name: '青み',     h: 210, s: .07, l: .72,
+        band: { hTol: 18, s: [.02, .14], l: [.60, .82], lDark: [.66, .86] },
+        partners: [
+          { name: 'ブルー',   accent: [215, .55, .38], sub: [210, .10, .90] },
+          { name: 'ネイビー', accent: [225, .50, .22], sub: [215, .08, .88] },
+          { name: 'ブラック', accent: [220, .08, .12], sub: [210, .06, .92] },
+        ] },
+      { key: 'warm', name: '暖かみ',   h: 40, s: .09, l: .70,
+        band: { hTol: 18, s: [.03, .16], l: [.58, .80], lDark: [.64, .84] },
+        partners: [
+          { name: 'ブラウン',         accent: [ 28, .35, .30], sub: [ 40, .12, .90] },
+          { name: 'ウォームグレー',   accent: [ 40, .08, .22], sub: [ 45, .10, .88] },
+          { name: 'ディープグリーン', accent: [155, .25, .24], sub: [ 40, .10, .90] },
+        ] },
+      { key: 'gunmetal', name: 'ガンメタル', h: 220, s: .06, l: .30,
+        band: { hTol: 18, s: [.02, .12], l: [.22, .40], lDark: [.55, .72] },
+        partners: [
+          { name: 'ブラック',       accent: [220, .06, .10], sub: [220, .05, .78] },
+          { name: 'ビビッドブルー', accent: [215, .70, .45], sub: [220, .06, .80] },
+          { name: 'ライトシルバー', accent: [210, .08, .85], sub: [220, .05, .72] },
+        ] },
+    ],
+  },
+};
+
+/* ===== トーン（PCCS風の色調プリセット） ==================================
+   デザイン実務で使う「トーン」を、既存スライダー3本（明るさ light /
+   ビビッド vivid / くすみ muted）のプリセットとして提供する。
+   チップを選ぶとスライダーが動き、スライダーを手で動かすと選択は外れる。
+   s/l はチップの見本ドット表示用（色相210°に適用して描く）。 */
+const TONES = [
+  { key: 'pale',    name: 'ペール',       light:  70, vivid: -30, muted: 25, s: .35, l: .88 },
+  { key: 'light',   name: 'ライト',       light:  45, vivid:  15, muted: 10, s: .55, l: .75 },
+  { key: 'bright',  name: 'ブライト',     light:  25, vivid:  60, muted:  0, s: .80, l: .62 },
+  { key: 'vivid',   name: 'ビビッド',     light:   0, vivid:  90, muted:  0, s: .95, l: .50 },
+  { key: 'soft',    name: 'ソフト',       light:  15, vivid: -15, muted: 45, s: .40, l: .68 },
+  { key: 'dull',    name: 'ダル',         light: -10, vivid: -25, muted: 60, s: .33, l: .50 },
+  { key: 'deep',    name: 'ディープ',     light: -35, vivid:  30, muted: 15, s: .70, l: .32 },
+  { key: 'dark',    name: 'ダーク',       light: -60, vivid: -10, muted: 25, s: .45, l: .22 },
+  { key: 'grayish', name: 'グレイッシュ', light: -15, vivid: -55, muted: 75, s: .15, l: .45 },
+];
+
+/* ===== ユーティリティ ==================================================== */
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const wrap  = (h) => ((h % 360) + 360) % 360;
+
+// シード付き乱数（同じシードなら同じ結果 → 「別案」を再現・共有できる素地）
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+// -amt 〜 +amt の微ゆらぎ（色相・彩度・明度に「案ごとの揺れ」を与える）
+const jit = (rng, amt) => (rng() * 2 - 1) * amt;
+
+// 金属帯クランプ: H は variant.h ± hTol の最短差で丸め、S/L は帯へ収める。
+// makePatterns の戻り値直前（applyContrast より後）に main のみへ適用する最終段ガード。
+function clampMetalBand(col, variant, isDarkBg) {
+  const b = variant.band;
+  const d = ((col[0] - variant.h + 540) % 360) - 180;      // 最短方向の色相差
+  const H = wrap(variant.h + clamp(d, -b.hTol, b.hTol));
+  const lb = isDarkBg ? b.lDark : b.l;
+  return [H, clamp(col[1], b.s[0], b.s[1]), clamp(col[2], lb[0], lb[1])];
+}
+
+// 金属光沢の参考表現: 単色HSLから4ストップの斜めグラデを合成する。
+// 表示（チップ見本・スウォッチ・モック）専用。データ・出力HEXは単色のまま。
+function metalGrad(h, s, l) {
+  const hi  = hslToHex(h, s, clamp(l + .18, 0, .95));      // ハイライト
+  const mid = hslToHex(h, s, l);                           // 地の色（=出力HEXと同一）
+  const lo  = hslToHex(h, s * .9, clamp(l - .14, .05, 1)); // 陰
+  return `linear-gradient(135deg, ${hi} 0%, ${mid} 38%, ${lo} 62%, ${hslToHex(h, s, clamp(l + .10, 0, .95))} 100%)`;
+}
+
+/* ===== 配色スキームのプール ==============================================
+   ボタンを押すたびに、この中から3つを選び直して「別案」を作る。
+   各スキームは基準HSL(H,S,L)と乱数rngから main/sub/accent を返す。 */
+const SCHEMES = [
+  { name: '補色ベース', note: 'アクセント = メインの補色(+180°付近)',
+    make: (H, S, L, rng) => ({
+      main:   [H, S, L],
+      sub:    [wrap(H + jit(rng, 10)), S * 0.45, clamp(L + 0.20, 0, 0.92)],
+      accent: [wrap(H + 180 + jit(rng, 12)), clamp(S + 0.15, 0, 0.95), clamp(L + jit(rng, 0.04), 0.2, 0.9)],
+    }) },
+  { name: '類似色ベース', note: 'サブは近い色相、アクセントは反対寄り(+165°)',
+    make: (H, S, L, rng) => ({
+      main:   [H, S, L],
+      sub:    [wrap(H - 30 + jit(rng, 8)), S * 0.8, clamp(L + 0.12, 0, 0.90)],
+      accent: [wrap(H + 165 + jit(rng, 12)), clamp(S + 0.12, 0, 0.95), clamp(L - 0.05, 0.2, 1)],
+    }) },
+  { name: 'トーン差ベース', note: '同系でトーンを離し、アクセントで締める(+195°)',
+    make: (H, S, L, rng) => ({
+      main:   [H, S, L],
+      sub:    [wrap(H + 20 + jit(rng, 8)), S * 0.55, clamp(L + 0.24, 0, 0.92)],
+      accent: [wrap(H + 195 + jit(rng, 10)), S, clamp(L - 0.14, 0.18, 1)],
+    }) },
+  { name: '三色配色（トライアド）', note: '色相を120°ずつ離した鮮やかな3色',
+    make: (H, S, L, rng) => ({
+      main:   [H, S, L],
+      sub:    [wrap(H + 120 + jit(rng, 10)), S * 0.7, clamp(L + 0.06, 0, 0.90)],
+      accent: [wrap(H + 240 + jit(rng, 10)), clamp(S + 0.08, 0, 0.95), L],
+    }) },
+  { name: '分裂補色', note: '補色の両隣を使うバランス型(+150°/+210°)',
+    make: (H, S, L, rng) => ({
+      main:   [H, S, L],
+      sub:    [wrap(H + 150 + jit(rng, 10)), S * 0.6, clamp(L + 0.10, 0, 0.90)],
+      accent: [wrap(H + 210 + jit(rng, 10)), clamp(S + 0.12, 0, 0.95), clamp(L - 0.04, 0.2, 1)],
+    }) },
+  { name: '同系トーン', note: '同じ色相で明度差をつけた落ち着いた配色',
+    make: (H, S, L, rng) => ({
+      main:   [H, S, L],
+      sub:    [wrap(H + jit(rng, 6)), S * 0.4, clamp(L + 0.22, 0, 0.92)],
+      accent: [wrap(H + jit(rng, 6)), clamp(S + 0.20, 0, 0.95), clamp(L - 0.20, 0.15, 1)],
+    }) },
+];
+
+// 色相の平均は円環なので、単位ベクトルに直して平均する
+function circularMean(hues) {
+  let x = 0, y = 0;
+  for (const h of hues) { x += Math.cos(h * Math.PI / 180); y += Math.sin(h * Math.PI / 180); }
+  let a = Math.atan2(y, x) * 180 / Math.PI;
+  return (a + 360) % 360;
+}
+// h1 から h2 へ、比率 t(0-1) だけ最短方向に回す
+function blendHue(h1, h2, t) {
+  let d = ((h2 - h1 + 540) % 360) - 180;
+  return (h1 + d * t + 360) % 360;
+}
+function hslToHex(h, s, l) {
+  s = clamp(s, 0, 1); l = clamp(l, 0, 1);
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r, g, b;
+  if (h < 60)      [r, g, b] = [c, x, 0];
+  else if (h < 120)[r, g, b] = [x, c, 0];
+  else if (h < 180)[r, g, b] = [0, c, x];
+  else if (h < 240)[r, g, b] = [0, x, c];
+  else if (h < 300)[r, g, b] = [x, 0, c];
+  else             [r, g, b] = [c, 0, x];
+  const to = v => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+  return '#' + to(r) + to(g) + to(b);
+}
+// #RRGGBB → {h,s,l}（基準カラー指定を種に使うため）
+function hexToHsl(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+  }
+  const l = (max + min) / 2;
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  return { h, s, l };
+}
+// 背景色に対して読みやすい文字色（白/黒）を返す
+function textOn(hex) {
+  const r = parseInt(hex.substr(1,2),16), g = parseInt(hex.substr(3,2),16), b = parseInt(hex.substr(5,2),16);
+  const lum = (0.299*r + 0.587*g + 0.114*b) / 255;
+  return lum > 0.6 ? '#1f2933' : '#ffffff';
+}
+
+/* ===== 可読性チェック（WCAGコントラスト比） ==============================
+   WCAG 2.x の相対輝度式でコントラスト比(1〜21)を算出し、
+   AAA(7:1以上) / AA(4.5:1以上) / 大文字のみ可(3:1以上) / ✕ で判定する。 */
+function wcagLum(hex) {
+  const ch = (i) => {
+    const v = parseInt(hex.substr(i, 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
+}
+function contrastRatio(hex1, hex2) {
+  const a = wcagLum(hex1), b = wcagLum(hex2);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+function contrastBadge(label, fg, bg) {
+  const r = contrastRatio(fg, bg);          // 判定ロジックは不変
+  // 日常語＋信号色（緑=aaa / 黄=lg / 赤=ng）へ翻訳。生数値・WCAG正式等級は title へ集約。
+  let grade, cls, daily, hint;
+  if (r >= 7)        { grade = 'AAA';        cls = 'aaa'; daily = '読みやすい ◎';       hint = ''; }
+  else if (r >= 4.5) { grade = 'AA';         cls = 'aaa'; daily = '読みやすい ◎';       hint = ''; }
+  else if (r >= 3)   { grade = '大文字のみ'; cls = 'lg';  daily = '小さい文字は注意 △'; hint = '文字を濃く'; }
+  else               { grade = '✕';          cls = 'ng';  daily = '読みにくい ✕';       hint = '文字を濃く/背景を明るく'; }
+  const body = hint ? `${label} ${daily} ・ ${hint}` : `${label} ${daily}`;
+  const tip = `コントラスト比 ${r.toFixed(2)}:1 ・ WCAG ${grade}（AAA≧7 / AA≧4.5 / 大文字≧3）`
+            + (hint ? '。文字色を濃くするか背景を明るくすると読みやすくなります' : '');
+  return `<span class="cbadge ${cls}" title="${tip}">${body}</span>`;
+}
+
+/* ===== 色覚多様性チェック ================================================
+   P型(1型)・D型(2型)色覚の見え方を線形RGB上の変換行列(Machado et al. 2009)で
+   シミュレートし、パレット内の色同士が見分けにくい組み合わせを検出する。 */
+const CVD_MAT = {
+  'P型': [0.152286, 1.052583, -0.204868,  0.114503, 0.786281, 0.099216,  -0.003882, -0.048116, 1.051998],
+  'D型': [0.367322, 0.860646, -0.227968,  0.280085, 0.672501, 0.047413,  -0.011820,  0.042940, 0.968881],
+};
+function hexToLinRgb(hex) {
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return [lin(parseInt(hex.substr(1,2),16)), lin(parseInt(hex.substr(3,2),16)), lin(parseInt(hex.substr(5,2),16))];
+}
+function cvdSim(hex, m) {
+  const [r, g, b] = hexToLinRgb(hex);
+  const f = v => { v = clamp(v, 0, 1); return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
+  return [f(m[0]*r + m[1]*g + m[2]*b), f(m[3]*r + m[4]*g + m[5]*b), f(m[6]*r + m[7]*g + m[8]*b)];
+}
+function cvdBadge(cols) {
+  const names = Object.keys(cols);
+  const issues = [];
+  for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+    for (const [type, m] of Object.entries(CVD_MAT)) {
+      const a = cvdSim(cols[names[i]], m), b = cvdSim(cols[names[j]], m);
+      const dist = Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
+      const dLum = Math.abs((0.299*a[0] + 0.587*a[1] + 0.114*a[2]) - (0.299*b[0] + 0.587*b[1] + 0.114*b[2]));
+      if (dist < 0.25 && dLum < 0.12) { issues.push(`${names[i]}×${names[j]}(${type})`); break; }
+    }
+  }
+  if (!issues.length) {
+    return `<span class="cbadge aaa" title="P型・D型の色覚シミュレーションで、パレット内の各色を区別できます">色覚 ✓</span>`;
+  }
+  return `<span class="cbadge ng" title="色覚シミュレーションで見分けにくい組み合わせです。明度差を付けるか、色以外(形・ラベル)でも区別できるデザインにしてください">色覚 ⚠ ${issues.join('・')}</span>`;
+}
+
+/* ===== 入力を集めて基準HSLを決める ====================================== */
+function computeBase() {
+  // チェックされた言葉を集める
+  const checked = [];
+  document.querySelectorAll('#keywords input:checked').forEach(el => {
+    if (!el.value) return;                          // ジャンル「指定なし」radio を除外
+    const [cat, key] = el.value.split('/');
+    const def = KEYWORDS[cat] && KEYWORDS[cat][key];
+    if (def) checked.push(def);                     // 未知値も黙って無視（URL復元の不正値対策を兼ねる）
+  });
+
+  // スライダー -1..1
+  const warmS   = -(+document.getElementById('warm').value)   / 100; // 左(暖)を +warm にしたいので反転
+  const genderS =  (+document.getElementById('gender').value) / 100; // 右(女性) = +
+  const formalS =  (+document.getElementById('formal').value) / 100; // 右(フォーマル) = +
+  const lightS  =  (+document.getElementById('light').value)  / 100; // 右(明るい) = +
+  const vividS  =  (+document.getElementById('vivid').value)  / 100; // 右(ビビッド) = +
+  const mutedS  =  (+document.getElementById('muted').value)  / 100; // 0(純色) 〜 1(くすみ)
+  const contrastS = (+document.getElementById('contrast').value) / 100; // 右(高コントラスト) = +
+  const ageS      = (+document.getElementById('age').value)      / 100; // 左(キッズ) = - / 右(シニア) = +
+  const seasonS   = (+document.getElementById('season').value)   / 100; // 左(春夏) = - / 右(秋冬) = +
+  const disp = document.querySelector('input[name=dispmode]:checked')?.value || 'auto';
+
+  // 基準カラー（任意）: チェックONかつ有効な#hexなら、これを種にする
+  const useBase = document.getElementById('useBase').checked;
+  const baseHsl = useBase ? hexToHsl(document.getElementById('basePick').value) : null;
+
+  // アクセントカラー（任意）: 指定されたら全案のアクセントをこの色に固定する
+  const useAccent = document.getElementById('useAccent').checked;
+  const accentOverride = useAccent ? hexToHsl(document.getElementById('accentPick').value) : null;
+
+  // 背景カラー（任意）: 指定されたら3案すべての背景として使う
+  const useBg = document.getElementById('useBg').checked;
+  const bgOverride = useBg ? hexToHsl(document.getElementById('bgPick').value) : null;
+
+  // --- 種となるHSLと軸平均を作る（優先度: 基準カラー > 言葉 > 中立）---
+  let seedHue, seedS, seedL, kwWarm = 0, kwGender = 0, kwFormal = 0;
+  if (checked.length) {
+    kwWarm   = checked.reduce((a, k) => a + k.warm, 0)   / checked.length;
+    kwGender = checked.reduce((a, k) => a + k.gender, 0) / checked.length;
+    kwFormal = checked.reduce((a, k) => a + k.formal, 0) / checked.length;
+  }
+  // カラー（メインの色系統）の選択。基準カラーの次に優先する色相アンカー。
+  const famKey = document.querySelector('input[name=colorfam]:checked')?.value || '';
+  const fam = COLORS.find(c => c.key === famKey);
+  // metallic: 基準カラー(baseHsl)指定時は従来どおり基準カラーが最優先（metallic扱いしない）
+  const mvKey = fam?.metallic
+    ? (document.querySelector(`input[name=mv-${fam.key}]:checked`)?.value || METALLICS[fam.key].variants[0].key)
+    : null;
+  const metallic = (!baseHsl && fam?.metallic)
+    ? { famKey: fam.key, variant: METALLICS[fam.key].variants.find(v => v.key === mvKey) || METALLICS[fam.key].variants[0] }
+    : null;
+
+  if (baseHsl) {
+    // 基準カラーを種に。色相はここで固定寄りにする（下のpullで弱めに扱う）
+    seedHue = baseHsl.h; seedS = baseHsl.s; seedL = baseHsl.l;
+  } else if (metallic) {
+    // metallic: S/L の正は色味バリエーション（帯）。言葉による S/L 上書きはスキップし、
+    // 言葉は3軸（kwWarm/kwGender/kwFormal）とスライダー経由でのみ寄与させる
+    seedHue = metallic.variant.h; seedS = metallic.variant.s; seedL = metallic.variant.l;
+  } else if (fam) {
+    // カラー選択が最優先の色相アンカー。カラフルは生成のたび色相が変わる
+    seedHue = fam.colorful ? (seed % 360) : fam.h;
+    if (checked.length) { // 言葉があればトーン(彩度・明度)は言葉から取る
+      seedS = checked.reduce((a, k) => a + k.s, 0) / checked.length;
+      seedL = checked.reduce((a, k) => a + k.l, 0) / checked.length;
+    } else {
+      seedS = fam.s; seedL = fam.l;
+    }
+    if (fam.mono) seedS = 0.05; // モノトーンは無彩色寄り
+  } else if (checked.length) {
+    seedHue = circularMean(checked.map(k => k.h));
+    seedS   = checked.reduce((a, k) => a + k.s, 0) / checked.length;
+    seedL   = checked.reduce((a, k) => a + k.l, 0) / checked.length;
+  } else {
+    seedHue = 210; seedS = 0.55; seedL = 0.55; // 言葉なし → 中立の種
+  }
+
+  // 言葉とスライダーを合成した実効の3軸（-1..1）
+  const warm   = clamp(kwWarm   * 0.5 + warmS   * (checked.length ? 0.6 : 1), -1, 1);
+  const gender = clamp(kwGender * 0.5 + genderS * (checked.length ? 0.6 : 1), -1, 1);
+  const formal = clamp(kwFormal * 0.5 + formalS * (checked.length ? 0.6 : 1), -1, 1);
+
+  // --- 色相：暖/寒スライダーで暖色(30°)⇔寒色(215°)へ引っぱる ---
+  // 基準カラー指定時は主色の色相をなるべく保つため引っぱりを弱める
+  const warmTarget = warm >= 0 ? 30 : 215;
+  const pull = Math.abs(warm) * (baseHsl ? 0.12 : (fam ? 0.15 : (checked.length ? 0.35 : 0.85)));
+  let H = blendHue(seedHue, warmTarget, pull);
+
+  // --- 彩度：フォーマル→下げ / 彩度スライダー / 中間色でくすませる ---
+  let S = seedS * (1 - formal * 0.4);
+  S = vividS >= 0 ? S + (1 - S) * vividS   // ビビッド寄り: 1へ近づける
+                  : S * (1 + vividS);      // モノクロ寄り: 0へ近づける
+  S = S * (1 - mutedS) + 0.30 * mutedS;    // 中間色: 彩度を鈍い値(0.30)へブレンド
+  S = clamp(S + gender * 0.05, 0, 0.98);
+
+  // --- 明度：女性→明るく / フォーマル→暗く / 明度スライダー / 中間色は中庸へ ---
+  // KLK-140 改善ループ1: 明度の式を lightOf にまとめる（式と適用の順序は従来どおり。年齢・季節の明度も含む）
+  const lightOf = (l0) => {
+    let l = l0 + gender * 0.10 - formal * 0.10;
+    l = lightS >= 0 ? l + (0.92 - l) * lightS // 明るい方向
+                    : l + (l - 0.12) * lightS; // 暗い方向(lightS<0)
+    l = l * (1 - mutedS * 0.6) + 0.55 * (mutedS * 0.6); // くすみ: 中庸の明度へ寄せる
+    l = clamp(l, 0.12, 0.92);
+    if (ageS < 0) l = clamp(l + (0.78 - l) * (-ageS) * 0.25, 0.12, 0.92); // キッズ→明るく
+    if (seasonS) l = clamp(l - seasonS * 0.10, 0.12, 0.92);               // 春夏→明るく / 秋冬→暗く
+    return l;
+  };
+  const L = lightOf(seedL);
+
+  // --- 年齢層: キッズ→鮮やか・明るく / シニア→彩度を抑える（可読性は下のコントラストで補強）---
+  if (ageS < 0) {
+    S = clamp(S + (0.95 - S) * (-ageS) * 0.35, 0, 0.98);
+  } else if (ageS > 0) {
+    S = clamp(S * (1 - ageS * 0.35), 0, 0.98);
+  }
+  // --- 季節: 春夏→明るく澄んだ色 / 秋冬→暗く深みのある色 ---
+  if (seasonS) {
+    S = seasonS > 0 ? clamp(S * (1 - seasonS * 0.18), 0, 0.98)
+                    : clamp(S + (0.92 - S) * (-seasonS) * 0.18, 0, 0.98);
+  }
+  // シニアは高コントラストが定石なので、実効コントラストを底上げする
+  const contrast = clamp(contrastS + Math.max(0, ageS) * 0.35, -1, 1);
+
+  // KLK-142: アクセントカラーの傾向（未指定は null。固定 useAccent があれば makePatterns で固定が勝つ）
+  const accKey = document.querySelector('input[name=accentfam]:checked')?.value || '';
+  const accentFam = Object.prototype.hasOwnProperty.call(ACCENT_FAMS, accKey)
+    ? { key: accKey, name: COLORS.find(c => c.key === accKey).name, ...ACCENT_FAMS[accKey] } : null;
+
+  // KLK-139: 配色の技法（未指定は null）
+  const tqKey = document.querySelector('input[name=technique]:checked')?.value || '';
+  const technique = TECHNIQUES.find(t => t.key === tqKey) || null;
+  // KLK-145: 色の系統（未指定は null）
+  const fyKey = document.querySelector('input[name=family]:checked')?.value || '';
+  const family = FAMILIES.find(f => f.key === fyKey) || null;
+  // KLK-146 Q1: 色相を持つ系統で、メインカラーの傾向（色）の色相をメインに残す。モノトーン・カラフル・金属・基準カラーありは残さない
+  const mainHue = family && family.range.h && fam && !baseHsl && !fam.mono && !fam.colorful && !fam.metallic ? fam : null;
+
+  const hasInput = checked.length > 0 || baseHsl || fam || bgOverride || accentOverride || accentFam || technique || family ||
+    document.getElementById('sameHue').checked ||
+    document.getElementById('cvdCheck').checked || disp !== 'auto' ||
+    warmS || genderS || formalS || lightS || vividS || mutedS ||
+    contrastS || ageS || seasonS;
+  // KLK-140: 選んだ語のヒント（KEYWORDS の hint）を集める
+  const hints = {};
+  checked.forEach(k => { if (k.hint) hints[k.hint] = true; });
+  // KLK-140 改善ループ1: 金属は seedL を帯の値にするため、自動の明暗判定が言葉に効かない。
+  // 言葉から求めた明度（金属以外のカラー系統と同じ式）が暗ければ、自動でも暗い背景にする。
+  const metalAutoDark = !!(metallic && checked.length && disp === 'auto' && !bgOverride &&
+    L >= 0.40 && lightOf(checked.reduce((a, k) => a + k.l, 0) / checked.length) < 0.40);
+  // KLK-140 改善ループ2: 暗い言葉の3案に明るい背景を混ぜる数（KEYWORDS の lightBgs。0 = 混ぜない）
+  let lightBgs = 0;
+  if (checked.length && disp === 'auto' && !bgOverride && !baseHsl &&
+      (metalAutoDark || (!metallic && L < 0.40)) &&
+      checked.every(k => k.lightBgs && (!k.lightBgsScope || k.lightBgsScope === (metallic ? 'metal' : 'nonMetal')))) {
+    const n2 = checked.filter(k => k.lightBgs === 2).length;
+    lightBgs = n2 * 2 > checked.length ? 2 : 1;          // 区分の多数決。同数は黒2・明1
+  }
+  return { H, S, L, hasInput, bgOverride, accentOverride, contrast, disp, metallic, hints, metalAutoDark, lightBgs, accentFam, technique, family, mainHue };
+}
+
+/* ===== 同系色モード ======================================================
+   「同系色でまとめる」ON時の後処理。スキームが作った sub/accent の色相を
+   メイン近傍（sub: ±20° / accent: ±35°）へ圧縮し、色相差の代わりに
+   彩度・明度の差でアクセントを成立させる。補色の派手さを抑えたマイルド版。 */
+function toSameHue(c, H, S, L) {
+  // hue をメイン(H)から range 以内に圧縮する（最短方向の差を比例縮小）
+  const near = (hue, range) => {
+    const d = ((hue - H + 540) % 360) - 180; // -180..180 の最短差
+    return wrap(H + (d / 180) * range);
+  };
+  const sub = [near(c.sub[0], 20), c.sub[1], c.sub[2]];
+  // アクセント: 色相はメイン寄り、彩度をやや上げ、明度をメインから離して差別化
+  const aH = near(c.accent[0], 35);
+  const aS = clamp(Math.max(c.accent[1], S + 0.12), 0, 0.92);
+  const aL = L >= 0.5 ? clamp(L - 0.28, 0.15, 0.90)
+                      : clamp(L + 0.30, 0.10, 0.90);
+  return { main: c.main, sub, accent: [aH, aS, aL] };
+}
+
+/* ===== コントラスト強度 ==================================================
+   スライダー(+)は背景との明度差を広げて可読性を上げ、
+   (-)は背景の明度へ寄せて穏やかな(低コントラストな)配色にする。 */
+function applyContrast(col, bgL, c, weight) {
+  const t = Math.abs(c) * 0.5 * weight;
+  let L2;
+  if (c > 0) {
+    const target = col[2] <= bgL ? 0.06 : 0.96; // 背景より暗い色は更に暗く、明るい色は更に明るく
+    L2 = col[2] + (target - col[2]) * t;
+  } else {
+    L2 = col[2] + (bgL - col[2]) * t * 0.8;     // 背景の明度へ寄せる
+  }
+  return [col[0], col[1], clamp(L2, 0.05, 0.95)];
+}
+
+/* ===== 言葉ごとの味付け（KLK-140） =======================================
+   KEYWORDS の hint で選ぶ。乱数は makePatterns の rng とは別の列（rng2）を使い、
+   ヒントを持たない語の出力は変えない。
+   coolAccent: モノトーン基調に、寒色寄りのはっきりした差し色を1つ効かせる（かっこいい・スタイリッシュ）
+   elegantBeige: 3案目をベージュ系＋濃い一点（黒・濃茶）＋輝き（金・銀）にする（エレガントの型B）
+   luxShine: 高級の明るい背景の案だけ、差し色を金・銀の輝きにする（KLK-140 改善ループ2）
+   差し色・金の彩度 s は 0.72 以下（どの明度でも蛍光〔HSV S>=0.60 かつ V>=0.90〕にならない）。 */
+const WORD_HINTS = {
+  coolAccent: { h: 215, hJit: 15, s: .68, lLight: .48, lDark: .58 },
+  elegantBeige: {
+    bg:   [40, .40, .97],                             // アイボリー
+    main: [38, .32, .80], mainHJit: 6,                // ベージュ
+    darkPoints: [ [25, .35, .20], [30, .08, .13] ],   // 濃茶 / 黒（濃い一点）
+    shines:     [ [46, .55, .55], [210, .06, .74] ],  // 金 / 銀（輝きの差し色）
+  },
+  luxShine: { shines: [ [43, .62, .42], [213, .07, .72] ] },   // 金 / 銀（高級の明るい案の輝き。金は明るい背景で沈まない濃さ）
+};
+function coolAccentOf(rng2, darkBg) {
+  const t = WORD_HINTS.coolAccent;
+  return [wrap(t.h + jit(rng2, t.hJit)), t.s, darkBg ? t.lDark : t.lLight];
+}
+function elegantBeigeOf(rng2) {
+  const t = WORD_HINTS.elegantBeige;
+  const dp = t.darkPoints[Math.floor(rng2() * t.darkPoints.length)];
+  const sh = t.shines[Math.floor(rng2() * t.shines.length)];
+  return { bg: t.bg.slice(), main: [wrap(t.main[0] + jit(rng2, t.mainHJit)), t.main[1], t.main[2]],
+           sub: dp.slice(), accent: sh.slice() };
+}
+function luxShineOf(rng2) {
+  const t = WORD_HINTS.luxShine;
+  return t.shines[Math.floor(rng2() * t.shines.length)].slice();
+}
+
+/* ===== アクセントカラーの傾向（KLK-142） ==================================
+   選ぶと3案すべてのアクセントをこの色系統にする。key と名前・並び順は COLORS と共通
+   （モノトーン・カラフルは持たない）。light = 明るい背景用 / dark = 暗い背景用の [H, S, L]。
+   背景とのコントラスト比が大きい方を使う。S は 0.72 以下（どの明度でも蛍光にならない）。
+   金・銀は変種を持たず定番の1色（明るい背景は高級の輝きと同じ値）。 */
+const ACCENT_FAMS = {
+  red:    { hJit: 6, light: [  5, .65, .48], dark: [  5, .65, .58] },
+  pink:   { hJit: 6, light: [340, .62, .52], dark: [340, .62, .66] },
+  orange: { hJit: 5, light: [ 26, .72, .44], dark: [ 28, .72, .56] },
+  yellow: { hJit: 4, light: [ 46, .70, .45], dark: [ 48, .62, .56] },
+  ygreen: { hJit: 5, light: [ 80, .55, .36], dark: [ 80, .50, .52] },
+  green:  { hJit: 6, light: [135, .50, .38], dark: [135, .45, .50] },
+  teal:   { hJit: 6, light: [185, .55, .37], dark: [185, .50, .52] },
+  blue:   { hJit: 6, light: [210, .65, .46], dark: [210, .65, .62] },
+  navy:   { hJit: 5, light: [225, .55, .30], dark: [225, .55, .58] },
+  purple: { hJit: 6, light: [275, .50, .46], dark: [275, .50, .64] },
+  brown:  { hJit: 5, light: [ 25, .45, .36], dark: [ 25, .45, .50] },
+  beige:  { hJit: 4, light: [ 38, .35, .62], dark: [ 38, .35, .74] },
+  gold:   { hJit: 3, light: [ 43, .62, .42], dark: [ 46, .55, .55] },
+  silver: { hJit: 0, light: [213, .07, .72], dark: [210, .06, .74] },
+};
+function accentFamOf(t, rng3, bgHex) {
+  const pick = (col) => [wrap(col[0] + jit(rng3, t.hJit)), col[1], col[2]];
+  const lc = pick(t.light), dc = pick(t.dark);
+  return contrastRatio(hslToHex(...lc), bgHex) >= contrastRatio(hslToHex(...dc), bgHex) ? lc : dc;
+}
+
+/* ===== 配色の技法（KLK-139） ==============================================
+   名前で選ぶ配色の技法。選ぶと3案すべてをこの技法にし、variants の3通りで変化をつける。
+   技法を足すときはこの表に1行足す（key・名前・別名・注記・hJit・variants・rule）。
+   variants: メインからの差。サブ sh（色相°）ss（彩度）sl（明度）／アクセント ah as al。label は案名の後半。
+   rule: 生成結果が満たす定義。最後に fitTechnique がこの範囲へ丸める（メインは動かさない）。
+     hue: メインからの色相差の範囲 [下限, 上限]（度）／hueGap: サブとアクセントの色相差の下限
+     sat: メインからの彩度差の上限（null は制限なし）
+     light: メインからの明度差の範囲 [下限, 上限]／lightGap: サブとアクセントの明度差の下限
+     bgRel（任意・KLK-144）: 背景との関係を使う技法。あると fitTechniqueBg で丸める。
+       white: 明るい背景を白に近い背景にする／contrast: 背景とのコントラスト比の下限（main・sub・accent。0 は制限なし）
+       order: 背景→サブ→メイン→アクセントの明度の段差の下限（0 は使わない）
+       toward: サブを背景の側、アクセントを背景と反対の側に置く／satMin: サブ・アクセントの彩度の下限
+       swatch: 見本の帯（'gradient' 明度順のグラデーション／'split' 背景とメインの2分割／'' なし）
+     bgRel のある行の light は「メインとの明度差の範囲」で、メインの明度は fitTechniqueBg が決め直した後の値。
+   値はすべて HSL（0〜1・度）。 */
+const TECHNIQUES = [
+  { key: 'camaieu', name: 'カマイユ', alias: '', note: '色相もトーンも近い、ほぼ1色に見える配色', hJit: 3,
+    variants: [ { label: '濃淡',   sh: 0, ss: -0.03, sl:  0.05, ah: 0, as:  0.03, al: -0.05 },
+                { label: '明るめ', sh: 0, ss: -0.04, sl:  0.03, ah: 0, as: -0.02, al:  0.06 },
+                { label: '暗め',   sh: 0, ss:  0.02, sl: -0.03, ah: 0, as:  0.04, al: -0.06 } ],
+    rule: { hue: { sub: [0, 5], accent: [0, 5] }, hueGap: 0, sat: { sub: 0.05, accent: 0.05 },
+            light: { sub: [0.03, 0.06], accent: [0.03, 0.06] }, lightGap: 0 } },
+  { key: 'tone-on-tone', name: 'トーンオントーン', alias: 'ドミナントカラー', note: '同じ色相のまま、明度の差（濃淡）をつけた配色', hJit: 4,
+    variants: [ { label: '明暗',     sh: 0, ss: -0.25, sl:  0.25, ah: 0, as:  0.05, al: -0.22 },
+                { label: '明るい2段', sh: 0, ss: -0.15, sl:  0.18, ah: 0, as: -0.30, al:  0.36 },
+                { label: '暗い2段',   sh: 0, ss:  0.00, sl: -0.18, ah: 0, as: -0.10, al: -0.36 } ],
+    rule: { hue: { sub: [0, 8], accent: [0, 8] }, hueGap: 0, sat: null,
+            light: { sub: [0.15, 0.45], accent: [0.15, 0.45] }, lightGap: 0.12 } },
+  { key: 'tone-in-tone', name: 'トーンイントーン', alias: 'ドミナントトーン', note: 'トーン（彩度・明度）をそろえて、色相を変えた配色', hJit: 8,
+    variants: [ { label: '近い色相',   sh:  45, ss: 0, sl:  0.02, ah:  -45, as: 0, al: -0.02 },
+                { label: '離れた色相', sh:  90, ss: 0, sl:  0.02, ah:  -90, as: 0, al: -0.02 },
+                { label: '三方向',     sh: 120, ss: 0, sl:  0.02, ah: -120, as: 0, al: -0.02 } ],
+    rule: { hue: { sub: [30, 180], accent: [30, 180] }, hueGap: 30, sat: { sub: 0.05, accent: 0.05 },
+            light: { sub: [0, 0.04], accent: [0, 0.04] }, lightGap: 0 } },
+  { key: 'dyad', name: 'ダイアード', alias: '', note: 'メインと補色の2色。サブはメインの濃淡', hJit: 6,
+    variants: [ { label: '明るいサブ', sh: 0, ss: -0.30, sl:  0.25, ah: 180, as:  0.10, al:  0.00 },
+                { label: '暗いサブ',   sh: 0, ss: -0.10, sl: -0.20, ah: 180, as:  0.05, al:  0.05 },
+                { label: '淡いサブ',   sh: 0, ss: -0.40, sl:  0.33, ah: 180, as:  0.10, al: -0.10 } ],
+    rule: { hue: { sub: [0, 8], accent: [168, 180] }, hueGap: 0, sat: null,
+            light: { sub: [0.15, 0.45], accent: [0, 1] }, lightGap: 0 } },
+  { key: 'tricolore', name: 'トリコロール', alias: '', note: '互いに離れた色相の3色に、白に近い背景を合わせた配色', hJit: 5,
+    variants: [ { label: '均等', sh: 120, ss: 0.05, sl: -0.05, ah: -120, as: 0.10, al:  0.08 },
+                { label: '寄せ', sh: 105, ss: 0.00, sl:  0.10, ah: -105, as: 0.10, al: -0.10 },
+                { label: '広げ', sh: 128, ss: 0.10, sl: -0.12, ah: -128, as: 0.05, al:  0.05 } ],
+    rule: { hue: { sub: [100, 130], accent: [100, 130] }, hueGap: 90, sat: null,
+            light: { sub: [0, 0.90], accent: [0, 0.90] }, lightGap: 0,
+            bgRel: { white: true, contrast: { main: 3, sub: 3, accent: 3 }, order: 0, toward: false, satMin: 0.40, swatch: '' } } },
+  { key: 'bicolor', name: 'バイカラー', alias: '', note: 'メインと背景の2色を、明暗の差を大きくして主役にした配色', hJit: 4,
+    variants: [ { label: '濃淡',       sh: 0, ss: -0.15, sl: 0.18, ah: 0, as:  0.05, al: 0.20 },
+                { label: '無彩色サブ', sh: 0, ss: -1,    sl: 0.15, ah: 0, as:  0.05, al: 0.20 },
+                { label: '無彩色アクセント', sh: 0, ss: -0.15, sl: 0.18, ah: 0, as: -1, al: 0.25 } ],
+    rule: { hue: { sub: [0, 8], accent: [0, 8] }, hueGap: 0, sat: null,
+            light: { sub: [0.10, 0.30], accent: [0.10, 0.35] }, lightGap: 0,
+            bgRel: { white: false, contrast: { main: 4.5, sub: 0, accent: 0 }, order: 0, toward: true, satMin: 0, swatch: 'split' } } },
+  { key: 'ombre', name: 'オンブレ', alias: '', note: '1つの色相のまま、背景からアクセントへ明度を段階的に変えた配色', hJit: 3,
+    variants: [ { label: '均等', sh: 0, ss: -0.15, sl: 0.18, ah: 0, as: 0.05, al: 0.15 },
+                { label: '浅い', sh: 0, ss: -0.10, sl: 0.12, ah: 0, as: 0.00, al: 0.10 },
+                { label: '深い', sh: 0, ss: -0.20, sl: 0.30, ah: 0, as: 0.10, al: 0.25 } ],
+    rule: { hue: { sub: [0, 5], accent: [0, 5] }, hueGap: 0, sat: null,
+            light: { sub: [0.10, 0.45], accent: [0.10, 0.30] }, lightGap: 0,
+            bgRel: { white: false, contrast: { main: 0, sub: 0, accent: 0 }, order: 0.10, toward: true, satMin: 0, swatch: 'gradient' } } },
+];
+const T_LMIN = 0.05, T_LMAX = 0.95;
+// サブ・アクセントの彩度の上限（蛍光に見える色を出さないため）。明度の帯（0.05 刻み）と色相の帯（30° 刻み）の
+// それぞれで、どの色相・どの明度でも蛍光にならない上限を試算で決めた値。大きい方を使う。
+const T_SCAP_L = [1, 1, 1, 1, 1, 1, .89, .67, .55, .49, .49, .53, .56, .65, .75, .92, 1, 1, 1, 1];
+const T_SCAP_H = [.85, .72, .62, .50, .49, .72, .72, 1, .83, .53, .53, .72];
+const techSCap = (h, l) => Math.max(T_SCAP_L[clamp(Math.floor(l * 20), 0, 19)], T_SCAP_H[Math.floor(wrap(h) / 30) % 12]);
+function techniqueColors(t, v, H, S, L, rng4) {
+  return { main: [H, S, L],
+           sub:    [wrap(H + v.sh + jit(rng4, t.hJit)), clamp(S + v.ss, 0, 1), L + v.sl],
+           accent: [wrap(H + v.ah + jit(rng4, t.hJit)), clamp(S + v.as, 0, 1), L + v.al] };
+}
+// 最終段: メインを基準に、サブ・アクセントを rule の範囲へ丸める（keepAccent のときアクセントは触らない）
+// bgc・band は背景を使う技法（KLK-144）だけが使う
+function fitTechnique(c, rule, keepAccent, bgc, band) {
+  if (rule.bgRel) return fitTechniqueBg(c, rule, keepAccent, bgc, band);   // KLK-144: 背景を使う技法
+  const [mh, ms, ml] = c.main;
+  const sd = (h, base) => ((h - base + 540) % 360) - 180;
+  const fit = (col, role) => {
+    const d = sd(col[0], mh), [hlo, hhi] = rule.hue[role];
+    const H = wrap(mh + (d < 0 ? -1 : 1) * clamp(Math.abs(d), hlo, hhi));
+    const dl = col[2] - ml, [llo, lhi] = rule.light[role];
+    const m = clamp(Math.abs(dl), llo, lhi);
+    let sg = dl < 0 ? -1 : 1;
+    if (ml + sg * m > T_LMAX || ml + sg * m < T_LMIN) sg = -sg;
+    const L = clamp(ml + sg * m, T_LMIN, T_LMAX);
+    const S = rule.sat ? clamp(col[1], ms - rule.sat[role], ms + rule.sat[role]) : col[1];
+    return [H, clamp(S, 0, 1), L];
+  };
+  const sub = fit(c.sub, 'sub');
+  let accent = keepAccent ? c.accent : fit(c.accent, 'accent');
+  if (!keepAccent && rule.hueGap && Math.abs(sd(accent[0], sub[0])) < rule.hueGap) {
+    const ds = sd(sub[0], mh), da = Math.abs(sd(accent[0], mh));
+    accent = [wrap(mh - (ds < 0 ? -1 : 1) * Math.max(rule.hue.accent[0], da)), accent[1], accent[2]];
+  }
+  if (!keepAccent && rule.lightGap && Math.abs(accent[2] - sub[2]) < rule.lightGap) {
+    const [llo, lhi] = rule.light.accent;
+    const sgS = sub[2] >= ml ? 1 : -1, ds = Math.abs(sub[2] - ml), da = Math.abs(accent[2] - ml);
+    // 候補を順に試し、明度の範囲・メインとの差・サブとの差をすべて満たす最初の値を使う
+    // ①サブと同じ側でサブより外 ②メインの反対側 ③メインとサブの間（どれも満たせなければ②）
+    const ok = (La) => La >= T_LMIN && La <= T_LMAX && Math.abs(La - ml) >= llo - 1e-9 &&
+                       Math.abs(La - ml) <= lhi + 1e-9 && Math.abs(La - sub[2]) >= rule.lightGap - 1e-9;
+    const cands = [sub[2] + sgS * rule.lightGap,
+                   clamp(ml - sgS * Math.max(llo, da), T_LMIN, T_LMAX),
+                   ml + sgS * clamp(da, llo, ds - rule.lightGap)];
+    const La = cands.find(ok);
+    if (La === undefined) techStats.fallback++;   // KLK-144: フォールバックを数える（出力は変えない）
+    accent = [accent[0], accent[1], La !== undefined ? La : cands[1]];
+  }
+  // 上限から 0.01 下げる（HEX に丸めたときの誤差で境界を越えないように）
+  const cap = (col) => [col[0], Math.min(col[1], techSCap(col[0], col[2]) - 0.01), col[2]];
+  return { main: c.main, sub: cap(sub), accent: keepAccent ? accent : cap(accent) };
+}
+// KLK-144: 技法の丸めで、定義を満たせず最も近い値で止めた回数（テスト用。出力には影響しない）
+const techStats = { fallback: 0 };
+// 区間の集合 ivs（[下限, 上限] の配列）の中で x に最も近い値（空なら null）
+function nearestIn(ivs, x) {
+  let best = null;
+  ivs.forEach(([lo, hi]) => { if (lo > hi + 1e-12) return; const y = clamp(x, lo, hi);
+    if (best === null || Math.abs(y - x) < Math.abs(best - x) - 1e-12) best = y; });
+  return best;
+}
+// 区間の集合どうしの共通部分
+function cutIvs(a, b) {
+  const out = [];
+  a.forEach(([l1, h1]) => b.forEach(([l2, h2]) => { const lo = Math.max(l1, l2), hi = Math.min(h1, h2); if (lo <= hi + 1e-12) out.push([lo, hi]); }));
+  return out;
+}
+// メインの明度 m から lo〜hi 離れた明度の区間
+const ringIvs = (m, lo, hi) => [[m - hi, m - lo], [m + lo, m + hi]];
+// 背景とのコントラスト比が k 以上になる明度の区間（色相・彩度を固定すると HEX の輝度は明度に対して単調）
+function crIvs(h, s, bgHex, k) {
+  if (!k) return [[-1, 2]];
+  const yb = wcagLum(bgHex), lum = l => wcagLum(hslToHex(h, s, l));
+  const yLo = (yb + 0.05) / k - 0.05, yHi = k * (yb + 0.05) - 0.05, out = [];
+  if (lum(0) <= yLo) { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (lum(m) <= yLo) lo = m; else hi = m; } out.push([-1, lo]); }
+  if (lum(1) >= yHi) { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (lum(m) >= yHi) hi = m; else lo = m; } out.push([hi, 2]); }
+  return out;
+}
+// 蛍光に見える色か（tester 差し戻し 1）。HSV（S・V が高く、黄〜青緑・紫〜ピンクの色相）と OKLCH（C・L が高い）の2本の線で、
+// HEX に丸めたときに線を越えないよう、どちらも少し手前（余裕）から蛍光とみなす
+function neonish(hex) {
+  const v = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255);
+  const mx = Math.max(...v), mn = Math.min(...v), d = mx - mn;
+  let h = 0;
+  if (d) { h = mx === v[0] ? 60 * (((v[1] - v[2]) / d) % 6) : mx === v[1] ? 60 * ((v[2] - v[0]) / d + 2) : 60 * ((v[0] - v[1]) / d + 4); if (h < 0) h += 360; }
+  if ((mx ? d / mx : 0) >= 0.58 && mx >= 0.88 && ((h >= 48 && h <= 202) || (h >= 278 && h <= 347))) return true;
+  const [r, g, b] = v.map(c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * q;
+  const A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * q, B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * q;
+  return L >= 0.64 && Math.sqrt(A * A + B * B) >= 0.19;
+}
+// 色相・彩度を固定したとき、蛍光にならない明度の区間（0.0025 刻みで調べる。tester 差し戻し 1）
+function safeIvs(h, s) {
+  const out = [];
+  let lo = null;
+  for (let i = 0; i <= 400; i++) {
+    const ok = !neonish(hslToHex(h, s, i / 400));
+    if (ok && lo === null) lo = i / 400;
+    if (!ok && lo !== null) { out.push([lo, (i - 1) / 400]); lo = null; }
+  }
+  if (lo !== null) out.push([lo, 1]);
+  return out;
+}
+// 背景を使う技法の最終段: メインの明度を定義の範囲へ寄せ、サブ・アクセントを背景との関係も含めて丸める
+function fitTechniqueBg(c, rule, keepAccent, bgc, band) {
+  const R2 = rule.bgRel, g = bgc[2], step = R2.order, bgHex = hslToHex(...bgc);
+  const base = [[T_LMIN, T_LMAX]];
+  let [mh, ms, ml] = c.main;
+  let mIv = cutIvs(base, crIvs(mh, ms, bgHex, R2.contrast.main));
+  if (step) mIv = cutIvs(mIv, [[T_LMIN + step, g - 2 * step], [g + 2 * step, T_LMAX - step]]);
+  let nm = nearestIn(band ? cutIvs(mIv, [band]) : mIv, ml);
+  if (nm === null) {   // 例外 E1〜E3: 定義に最も近い値（金属は帯の中）で止める
+    techStats.fallback++;
+    const t0 = nearestIn(mIv, ml);
+    nm = band ? clamp(t0 === null ? ml : t0, band[0], band[1]) : (t0 === null ? ml : t0);
+  }
+  // メインを動かすとき（または技法が背景を替えたことでメインが蛍光寄りになったとき）は、蛍光にならない明度だけを使う
+  // （tester 差し戻し 1。技法と関係なく元から蛍光のメインは対象外で、元のまま）
+  if (nm !== ml || (bgc.byTech && neonish(hslToHex(mh, ms, ml)))) {
+    const safe = safeIvs(mh, ms);
+    let ns = nearestIn(cutIvs(band ? cutIvs(mIv, [band]) : mIv, safe), ml);
+    if (ns === null) {   // 定義と蛍光なしを両立できない: 蛍光なしを優先し、定義に最も近い値で止める
+      techStats.fallback++;
+      ns = nearestIn(cutIvs(band ? [band] : [[T_LMIN, T_LMAX]], safe), nm);
+    }
+    if (ns !== null) nm = ns;
+  }
+  ml = nm;
+  const down = g > ml;   // メインは背景より暗い
+  const sd = (h, base) => ((h - base + 540) % 360) - 180;
+  const fitH = (col, role) => { const d = sd(col[0], mh), [hlo, hhi] = rule.hue[role];
+    return wrap(mh + (d < 0 ? -1 : 1) * clamp(Math.abs(d), hlo, hhi)); };
+  const fitL = (H, S, col, role) => {
+    const [llo, lhi] = rule.light[role];
+    let iv = cutIvs(cutIvs(base, ringIvs(ml, llo, lhi)), crIvs(H, S, bgHex, R2.contrast[role]));
+    let target = col[2];
+    if (R2.toward) {
+      const dir = role === 'sub' ? (down ? 1 : -1) : (down ? -1 : 1);
+      target = ml + dir * Math.abs(col[2] - ml);
+      // 同点（元の明度がメインと同じ）のときは置きたい側を選ぶ: その側の区間を先に並べる（tester 差し戻し 1）
+      iv = iv.filter(([lo, hi]) => (lo + hi) / 2 * dir > ml * dir).concat(iv.filter(([lo, hi]) => !((lo + hi) / 2 * dir > ml * dir)));
+    }
+    if (step) iv = cutIvs(iv, role === 'sub' ? [[Math.min(g, ml) + step, Math.max(g, ml) - step]]
+                                             : (down ? [[-1, ml - step]] : [[ml + step, 2]]));
+    let L = nearestIn(iv, target);
+    if (L === null) { techStats.fallback++; L = clamp(target, T_LMIN, T_LMAX); }
+    return L;
+  };
+  // 彩度: 下限 satMin。背景とのコントラストを持つ役割は、明度を決める前に色相の帯の上限で頭打ち
+  const satOf = (H, col, role) => { let S = Math.max(col[1], R2.satMin || 0);
+    if (R2.contrast[role]) S = Math.min(S, T_SCAP_H[Math.floor(wrap(H) / 30) % 12] - 0.01); return clamp(S, 0, 1); };
+  const one = (col, role, Hfix) => { const H = Hfix === undefined ? fitH(col, role) : Hfix, S = satOf(H, col, role);
+    return [H, S, fitL(H, S, col, role)]; };
+  const sub = one(c.sub, 'sub');
+  let accent = null;
+  if (!keepAccent) {
+    let aH = fitH(c.accent, 'accent');
+    if (rule.hueGap && Math.abs(sd(aH, sub[0])) < rule.hueGap) {   // サブと同じ側ならメインの反対側へ
+      const ds = sd(sub[0], mh), da = Math.abs(sd(aH, mh));
+      aH = wrap(mh - (ds < 0 ? -1 : 1) * Math.max(rule.hue.accent[0], da));
+    }
+    accent = one(c.accent, 'accent', aH);
+  }
+  const cap = (col) => [col[0], Math.min(col[1], techSCap(col[0], col[2]) - 0.01), col[2]];
+  return { main: [mh, ms, ml], sub: cap(sub), accent: keepAccent ? c.accent : cap(accent) };
+}
+// KLK-144: 技法が背景を決める場合（トリコロールの白・金属のメインで帯の中ではコントラストが取れないときの暗い背景）
+function techniqueBg(b, bgc, lightBg) {
+  const r = b.technique.rule.bgRel;
+  if (!r || b.bgOverride) return bgc;
+  let out = bgc;
+  if (r.white && out[2] >= 0.40) out = lightBg('neutral');
+  if (r.contrast.main && b.metallic && b.disp !== 'light' && out[2] >= 0.40) {
+    // メインの色相・彩度は clampMetalBand の結果と同じ値になる（技法の経路では後段がメインの色相・彩度を変えない）
+    const v = b.metallic.variant, band = v.band, s = clamp(b.S, band.s[0], band.s[1]);
+    const h = wrap(v.h + clamp(((b.H - v.h + 540) % 360) - 180, -band.hTol, band.hTol));
+    if (!cutIvs(crIvs(h, s, hslToHex(...out), r.contrast.main), [band.l]).length)
+      out = [b.H, clamp(b.S * 0.45, 0, 0.10), 0.13];   // metalAutoDark の暗い背景と同じ式
+  }
+  if (out.some((v, i) => v !== bgc[i])) out.byTech = true;   // 技法が背景を替えた印（fitTechniqueBg がメインの蛍光を避けるときに見る。tester 差し戻し 1）
+  return out;
+}
+
+/* ===== 色の系統（KLK-145） ================================================
+   名前で選ぶ色の系統。選ぶと4つの役割（メイン・サブ・アクセント・背景）を range の範囲に入れる（最終段 fitFamily）。
+   系統を足すときはこの表に1行足す（key・名前・注記・見本・range・textNote）。
+   range: s 彩度の範囲 [下限, 上限]（null は彩度で切らない）／l 明度の範囲／
+          c HSL のクロマ S×(1−|2L−1|) の上限（null は使わない）／
+          h 色相の範囲 [lo, hi]（度。lo から色相が増える向きに hi まで。lo > hi は 0° をまたぐ。null は色相を変えない。KLK-146）
+   textNote: 4色とも明るく、見出しと背景の明暗差を範囲の中で取れない系統（注記を出す）
+   bgExempt: true の行は背景を系統に入れない（メイン・サブ・アクセントだけ。KLK-147）。項目が無い行は従来どおり4役割
+   h を持つ行は s も必ず持つ（色相を残す役割の彩度を s の下限まで下げるため。KLK-147 L4）
+   範囲の中に蛍光（HSV・OKLCH の2本の線）に掛かる色が無いことを、テストで箱の格子を全点調べて確かめている。
+   値はすべて HSL（0〜1・度）。 */
+const FAMILIES = [
+  { key: 'pastel',  name: 'パステル',     note: '明るく淡い、やわらかな色',                         dot: [340, .45, .86],
+    range: { h: null, s: [0.30, 0.60], l: [0.80, 0.92], c: null }, textNote: true },
+  { key: 'sherbet', name: 'シャーベット', note: '淡く明るく、パステルより澄んだ色',                   dot: [190, .62, .78],
+    range: { h: null, s: [0.50, 0.75], l: [0.72, 0.84], c: null }, textNote: true },
+  { key: 'nuance',  name: 'ニュアンス',   note: '彩度を抑えた、くすみのある色（スモーキーな濃さまで）', dot: [ 20, .18, .62],
+    range: { h: null, s: [0.08, 0.30], l: [0.40, 0.82], c: null }, textNote: false },
+  { key: 'neutral', name: 'ニュートラル', note: '白・黒・グレーと、ベージュ・アイボリーなどのごく彩度の低い色', dot: [ 40, .20, .85],
+    range: { h: null, s: null, l: [0.05, 0.97], c: 0.08 }, textNote: false },
+  { key: 'earth',  name: 'アース',     note: '土や木の茶系に、ベージュ・カーキまで',                     dot: [ 30, .35, .45],
+    range: { h: [15, 75],  s: [0.18, 0.45], l: [0.25, 0.80], c: null }, textNote: false },
+  { key: 'sand',   name: 'サンド',     note: '砂のような、明るく淡いベージュ',                           dot: [ 40, .35, .72],
+    range: { h: [32, 48],  s: [0.25, 0.45], l: [0.65, 0.80], c: null }, textNote: true },
+  { key: 'ecru',   name: 'エクリュ',   note: '生成り（漂白していない布）のような、黄みのオフホワイト',   dot: [ 50, .30, .88],
+    range: { h: [40, 60],  s: [0.15, 0.50], l: [0.78, 0.95], c: null }, textNote: true },
+  { key: 'nude',   name: 'ヌード',     note: '肌になじむ、明るいピンクベージュ',                         dot: [ 25, .38, .74],
+    range: { h: [18, 35],  s: [0.25, 0.50], l: [0.65, 0.82], c: null }, textNote: true },
+  { key: 'sunset', name: 'サンセット', note: '夕焼けの黄・橙・赤・紫（蛍光にならない鮮やかさまで）',     dot: [ 15, .48, .62],
+    range: { h: [270, 50], s: [0.40, 0.52], l: [0.45, 0.85], c: null }, textNote: false },
+  { key: 'acid',   name: 'アシッド',   note: '酸味のある黄緑（ライム〜黄みの緑）。蛍光にならない鮮やかさまでで、背景は系統に入れない', dot: [ 74, .52, .51],
+    range: { h: [65, 82],  s: [0.45, 0.60], l: [0.44, 0.58], c: null }, textNote: true, bgExempt: true },
+];
+const FAM_GAP = 0.04;   // 系統の中の背景と、メイン・サブ・アクセントの明度の最小の差
+// 値の組 vals を [lo, hi] へまとめて入れる: はみ出す幅が範囲より狭ければ平行移動、広ければ比例で縮める（順と比は残る）
+function fitSpan(vals, lo, hi) {
+  const mn = Math.min(...vals), mx = Math.max(...vals);
+  if (mx - mn <= hi - lo + 1e-12) {
+    const d = mn < lo ? lo - mn : (mx > hi ? hi - mx : 0);
+    return vals.map(v => clamp(v + d, lo, hi));
+  }
+  return vals.map(v => lo + (v - mn) * (hi - lo) / (mx - mn));
+}
+// KLK-146: 色相の範囲 hr = [lo, hi] の幅（lo から色相が増える向きに hi まで）
+const hueSpan = (hr) => wrap(hr[1] - hr[0]);
+const FAM_HSPAN0 = 270;   // 比例で縮めるときの最小の広がり（度。tester 差し戻し 1）
+const FAM_HGAP = 8;       // 動かさない役割の色相の前後に空ける穴の最大（度。実際は min(FAM_HGAP, 幅/6)）
+const FAM_DE = 0.03;      // 動かした役割と動かさない役割の、見分けられる色差の下限（OKLab ΔE）
+function oklabOf(hex) {   // HEX → OKLab [L, a, b]（neonish と同じ式）
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255).map(c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * q, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * q];
+}
+// 色相の組 hs を、基準の色相 ref からの最短の差で展開し、範囲 hr へまとめて入れる。
+// 幅に収まれば最短の向きへ平行移動（入っていれば動かさない。同じ距離なら色相が小さくなる向き）、
+// 収まらなければ、広がりを max(広がり, FAM_HSPAN0) で割った比で縮めてから平行移動する（順は残る）
+function fitHues(hs, ref, hr) {
+  const w = hueSpan(hr);
+  const u = hs.map(x => ref + (((x - ref + 540) % 360) - 180));
+  const mn = Math.min(...u), mx = Math.max(...u);
+  if (mx - mn > w + 1e-12) return fitHues(u.map(v => mn + (v - mn) * w / Math.max(mx - mn, FAM_HSPAN0)), ref, hr);
+  let best = null;
+  const k0 = Math.floor((mn - hr[0]) / 360);
+  for (let k = k0 - 1; k <= k0 + 1; k++) {   // 360° ずつずらした範囲の写しのうち、動かす量が最も小さいもの
+    const a = hr[0] + 360 * k;
+    const d = a - mn > 0 ? a - mn : (a + w - mx < 0 ? a + w - mx : 0);
+    if (best === null || Math.abs(d) < Math.abs(best)) best = d;
+  }
+  return u.map(v => wrap(v + best));
+}
+// fixedH（動かさない役割の実際の色相）の前後 g° を範囲の「穴」とし、fitHues で並べた結果がどれかの穴に掛かるときだけ、
+// 範囲の中の位置 t（0〜w）を穴を除いた長さ w2 へ比例で写し、穴を飛ばして元の範囲へ戻す（順は残る。tester 差し戻し 1）
+function fitHuesAvoid(hs, ref, hr, fixedH) {
+  const w = hueSpan(hr), g = Math.min(FAM_HGAP, w / 6);
+  const H0 = fitHues(hs, ref, hr);
+  const wins = [];
+  fixedH.forEach(x => { const t = wrap(x - hr[0]); [t - 360, t, t + 360].forEach(tt => {
+    const a = Math.max(0, tt - g), b = Math.min(w, tt + g); if (a < b) wins.push([a, b]); }); });
+  const near = H0.some(y => fixedH.some(x => Math.abs(((y - x + 540) % 360) - 180) < g - 1e-9));
+  if (!wins.length || !near) return H0;
+  wins.sort((p, q) => p[0] - q[0]);
+  const m = [];   // 重なる穴をつなぐ
+  wins.forEach(v => { if (m.length && v[0] <= m[m.length - 1][1]) m[m.length - 1][1] = Math.max(m[m.length - 1][1], v[1]); else m.push(v.slice()); });
+  const segs = [];   // 穴を除いた区間
+  let s0 = 0;
+  m.forEach(([a, b]) => { if (a > s0) segs.push([s0, a]); s0 = Math.max(s0, b); });
+  if (s0 < w) segs.push([s0, w]);
+  const w2 = segs.reduce((s, [a, b]) => s + b - a, 0);
+  const toT = v => { let acc = 0; for (const [a, b] of segs) { if (v <= acc + (b - a) + 1e-12) return a + (v - acc); acc += b - a; } return segs[segs.length - 1][1]; };
+  return H0.map(y => wrap(hr[0] + toT(wrap(y - hr[0]) * w2 / w)));
+}
+// 最終段: 系統の範囲へ入れる。ex（役割ごとの真偽）が真の役割は触らない
+function fitFamily(c, bgc, fam, ex) {
+  const R = fam.range, [lo, hi] = R.l;
+  const col = { main: c.main.slice(), sub: c.sub.slice(), accent: c.accent.slice(), bg: bgc.slice() };
+  if (!ex.bg) {   // 背景: 範囲の中の最も近い値
+    col.bg[2] = clamp(col.bg[2], lo, hi);
+    if (R.s) col.bg[1] = clamp(col.bg[1], R.s[0], R.s[1]);
+  }
+  // メイン・サブ・アクセント: 背景が明度の範囲の中にあれば、背景から FAM_GAP 以上離れた側（元のメインがいる側）に置く。
+  // 側は寄せる前の背景（bgc）とメインで決める（寄せた後の背景で比べると、白い背景が範囲の上限へ下がったときに側が反転し、
+  // 余地の無い側に3色が集まって背景と同じ明度になる。tester 差し戻し 1）
+  let clo = lo, chi = hi;
+  const bL = col.bg[2];
+  if (bL >= lo && bL <= hi) { if (bgc[2] >= c.main[2]) chi = Math.max(lo, bL - FAM_GAP); else clo = Math.min(hi, bL + FAM_GAP); }
+  const roles = ['main', 'sub', 'accent'].filter(r => !ex[r]);
+  if (roles.length) {
+    const Ls = fitSpan(roles.map(r => col[r][2]), clo, chi);
+    roles.forEach((r, i) => { col[r][2] = Ls[i]; });
+    if (R.s) { const Ss = fitSpan(roles.map(r => col[r][1]), R.s[0], R.s[1]); roles.forEach((r, i) => { col[r][1] = Ss[i]; }); }
+  }
+  if (R.c !== null) ['main', 'sub', 'accent', 'bg'].filter(r => !ex[r]).forEach(r => {   // クロマの上限（色相・明度は変えない）
+    const k = 1 - Math.abs(2 * col[r][2] - 1);
+    if (col[r][1] * k > R.c) col[r][1] = R.c / k;
+  });
+  if (R.h) {   // KLK-146: 色相を持つ系統。3色（と系統に入れる背景）の色相をまとめて範囲へ入れる。
+               // 触らない役割（ex）と色相を残す役割（ex.keepHue）は動かさず、並べる位置の基準と「穴」（fitHuesAvoid）に使う
+    const set = ['main', 'sub', 'accent'].concat(ex.bg ? [] : ['bg']);
+    const fixedH = ['main', 'accent'].filter(r => ex[r] || ex.keepHue[r]).map(r => col[r][0]);
+    const Hs = fitHuesAvoid(set.map(r => col[r][0]), c.main[0], R.h, fixedH);
+    set.forEach((r, i) => { if (!ex[r] && !ex.keepHue[r]) col[r][0] = Hs[i]; });
+    // 色相を残す役割は範囲の外の色相も取るので、蛍光の線（余裕つき）に掛かる間は彩度を 0.01 ずつ下げる（tester 差し戻し 1）
+    ['main', 'accent'].filter(r => !ex[r] && ex.keepHue[r]).forEach(r => {
+      while (neonish(hslToHex(...col[r])) && col[r][1] > R.s[0] + 1e-9) col[r][1] = Math.max(R.s[0], Math.round((col[r][1] - 0.01) * 100) / 100);
+    });
+    // 役割 r を、fixedR の役割と見分けられる色差 FAM_DE 以上にする（色相は変えない）。足りなければ、明度（順を保つ）→ 彩度 →
+    // 明度と彩度（順を保つ）→ 明度（順は問わない）→ 明度と彩度（順は問わない）の順に、最小限ずらす。
+    // 明度は [clo, chi]（背景から FAM_GAP 離した側の区間）、彩度は系統の範囲の中だけで動かす。noNeon は蛍光の手前の線も避ける
+    // tg は [役割, 必要な色差] の組（tester 差し戻し 2 で、動かした役割どうしにも使う）。
+    // strictOnly のときは明度の順を保つ候補だけを試す。届いたら（もともと届いていても）true を返す
+    const separate = (r, tg, noNeon, strictOnly) => {
+      const fx = tg.map(([q, d]) => [oklabOf(hslToHex(...col[q])), d]);
+      const ok = (l, s) => { const hx = hslToHex(col[r][0], s, l), o = oklabOf(hx);
+        return (!noNeon || !neonish(hx)) && fx.every(([f, d]) => Math.hypot(o[0] - f[0], o[1] - f[1], o[2] - f[2]) >= d); };
+      if (ok(col[r][2], col[r][1])) return true;
+      const others = ['main', 'sub', 'accent'].filter(o => o !== r && !ex[o]);
+      // 明度の順を保つ: ほかの役割との大小（1e-9 未満の差は同点）を変えない。同点も同点のまま（tester 差し戻し 2）
+      const sg9 = x => (x > 1e-9 ? 1 : (x < -1e-9 ? -1 : 0));
+      const keepsOrder = l => others.every(o => sg9(col[r][2] - col[o][2]) === sg9(l - col[o][2]));
+      const L0 = col[r][2], S0 = col[r][1];
+      const tryL = (strict) => { for (let k = 1; k <= 200; k++) for (const sg of [-1, 1]) {
+          const l = Math.round((L0 + sg * k * 0.005) * 1e6) / 1e6;
+          if (l < clo - 1e-9 || l > chi + 1e-9 || (strict && !keepsOrder(l))) continue;
+          if (ok(l, S0)) return l; } return null; };
+      const tryS = () => { if (R.s) for (let k = 1; k <= 100; k++) for (const sg of [-1, 1]) {
+          const s = Math.round((S0 + sg * k * 0.01) * 100) / 100;
+          if (s < R.s[0] - 1e-9 || s > R.s[1] + 1e-9) continue;
+          if (ok(L0, s)) return s; } return null; };
+      const tryLS = (strict) => { if (R.s) for (let d = 2; d <= 160; d++) for (let a = 1; a < d; a++) for (const sl of [-1, 1]) for (const ss of [-1, 1]) {
+          const l = Math.round((L0 + sl * a * 0.005) * 1e6) / 1e6, s = Math.round((S0 + ss * (d - a) * 0.01) * 100) / 100;
+          if (l < clo - 1e-9 || l > chi + 1e-9 || s < R.s[0] - 1e-9 || s > R.s[1] + 1e-9 || (strict && !keepsOrder(l))) continue;
+          if (ok(l, s)) return [l, s]; } return null; };
+      let v = tryL(true); if (v !== null) { col[r][2] = v; return true; }
+      v = tryS(); if (v !== null) { col[r][1] = v; return true; }
+      let ls = tryLS(true); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return true; }
+      if (strictOnly) return false;
+      v = tryL(false); if (v !== null) { col[r][2] = v; return true; }
+      ls = tryLS(false); if (ls) { col[r][2] = ls[0]; col[r][1] = ls[1]; return true; }
+      return false;   // どれでも届かないときは、そのまま（テストで件数を数える）
+    };
+    // メイン・サブ・アクセントのどの2色も見分けられるようにする（tester 差し戻し 1・2）。優先は メイン＞アクセント＞サブで、
+    // 下位の役割の明度・彩度をずらす（色相は変えない）。触らない役割（金属のメイン・固定のアクセント）は動かせないので、
+    // 優先に関係なく相手がずれる（例: 色相を残すメイン×固定のアクセント → メインがずれる）。
+    // 必要な色差: 相手か自分が動かさない役割（ex・keepHue）なら FAM_DE。どちらも系統で動かした役割なら、系統なしの2色の色差
+    // d0 が 0.02 以上のときだけ min(FAM_DE, d0)（もともと近い2色〔同系色・カマイユなど〕は離さない）
+    const fixedT = r => ex[r] || ex.keepHue[r];
+    const need = (r, t) => {
+      if (fixedT(r) || fixedT(t)) return FAM_DE;
+      const a = oklabOf(hslToHex(...c[r])), b2 = oklabOf(hslToHex(...c[t]));
+      const d0 = Math.hypot(a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]);
+      return d0 >= 0.02 ? Math.min(FAM_DE, d0) : 0;
+    };
+    const order = ['main', 'accent', 'sub'].filter(r => !ex[r]);
+    // 順を保ったままでは届かないときは、先に、相手（上位の役割のうち系統で動かした役割）を順を保ったままずらしてみる。
+    // それでも届かないときだけ、明度の順を問わない候補を使う（明度の順の変化を減らす。tester 差し戻し 2）
+    const tgOf = (r, list) => list.filter(t => t !== r).map(t => [t, need(r, t)]).filter(([, d]) => d > 0);
+    const exList = ['main', 'accent'].filter(t => ex[t]);
+    order.forEach((r, i) => {
+      const done = order.slice(0, i);
+      const tg = tgOf(r, done.concat(exList));
+      if (!tg.length || separate(r, tg, !!ex.keepHue[r], true)) return;
+      for (const [t] of tg) {
+        if (ex[t] || fixedT(t)) continue;
+        const save = col[t].slice();
+        if (separate(t, tgOf(t, done.concat(exList, [r])), false, true) && tg.every(([q, d]) => {
+          const a = oklabOf(hslToHex(...col[r])), b2 = oklabOf(hslToHex(...col[q]));
+          return Math.hypot(a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]) >= d; })) return;
+        col[t] = save;
+      }
+      // 2色の彩度を一緒に動かす（明度は変えないので順は残る）: 近い組み合わせから順に試す
+      const meets = (x, list) => list.every(([q, d]) => {
+        const a = oklabOf(hslToHex(...col[x])), b2 = oklabOf(hslToHex(...col[q]));
+        return Math.hypot(a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]) >= d; });
+      if (R.s) for (const [t] of tg) {
+        if (ex[t] || fixedT(t)) continue;
+        const sr = col[r][1], st = col[t][1], tgT = tgOf(t, done.concat(exList, [r]));
+        const steps = [];
+        for (let a = -40; a <= 40; a++) for (let z = -40; z <= 40; z++) if (a || z) steps.push([a, z]);
+        steps.sort((p, q) => (Math.abs(p[0]) + Math.abs(p[1])) - (Math.abs(q[0]) + Math.abs(q[1])) || p[0] - q[0] || p[1] - q[1]);
+        for (const [a, z] of steps) {
+          const s1 = Math.round((sr + a * 0.01) * 100) / 100, s2 = Math.round((st + z * 0.01) * 100) / 100;
+          if (s1 < R.s[0] - 1e-9 || s1 > R.s[1] + 1e-9 || s2 < R.s[0] - 1e-9 || s2 > R.s[1] + 1e-9) continue;
+          col[r][1] = s1; col[t][1] = s2;
+          if (meets(r, tg) && meets(t, tgT) && (!ex.keepHue[r] || !neonish(hslToHex(...col[r])))) return;
+        }
+        col[r][1] = sr; col[t][1] = st;
+      }
+      separate(r, tg, !!ex.keepHue[r], false);
+    });
+  }
+  return { c: { main: col.main, sub: col.sub, accent: col.accent }, bgc: col.bg };
+}
+// 系統を効かせない役割（依頼者の決定 P2・P4 と、HEX の指定 D4）
+function familyExempt(b, bgc, fixedAccent) {
+  const lo = b.family.range.l[0];
+  return {
+    main: !!b.metallic,                                            // P4: 金属のメインは帯を優先
+    sub: false,
+    accent: fixedAccent,                                           // D4: アクセント固定は指定の色のまま
+    bg: !!b.bgOverride || (bgc[2] < 0.40 && bgc[2] < lo) || !!b.family.bgExempt,   // D4: 背景カラー指定／P2: 系統より暗い暗い背景は残す／KLK-147: 背景を系統に入れない行
+    keepHue: { main: !!b.mainHue, sub: false, accent: !!b.accentFam && !fixedAccent, bg: false },   // KLK-146 Q1・Q2: 色相だけ残す（色相を持つ系統のときだけ使う）
+  };
+}
+
+/* ===== 3パターン生成 ====================================================
+   基準HSLから、配色理論の異なる3案を作る。乱数は使わず入力から一意に決まる。 */
+function makePatterns(b, seed) {
+  const { H, S, L } = b;
+  const sameHue = document.getElementById('sameHue').checked && !b.technique;   // KLK-139: 技法を選んだら同系色は効かない
+  const rng = mulberry32(seed);
+  const rng2 = mulberry32((seed ^ 0x5bd1e995) >>> 0);   // KLK-140: ヒント専用の乱数列
+  const hints = b.hints || {};
+  const rng3 = b.accentFam ? mulberry32((seed ^ 0x2c1b3c6d) >>> 0) : null; // KLK-142: 傾向専用の乱数列（未指定は作らない）
+  const rng4 = b.technique ? mulberry32((seed ^ 0x7f4a7c15) >>> 0) : null; // KLK-139: 技法専用の乱数列（未指定は作らない）
+  // KLK-140 改善ループ2: 明るい背景の式（従来の bg() の明るい3行をそのまま切り出したもの）
+  const lightBg = (mode) => {
+    if (mode === 'neutral') return [H, clamp(S * 0.10, 0, 0.12), 0.97];
+    if (mode === 'tint')    return [H, clamp(S * 0.28, 0, 0.32), 0.95];
+    return [H, clamp(S * 0.20, 0, 0.25), 0.93];                      // soft
+  };
+  const lightFrom = 3 - (b.lightBgs || 0);          // この番号以降の案を明るい背景にする（後ろから）
+  // 背景色: 指定があればそれを全案に使う。無ければメインから自動生成。
+  const bg = (mode) => {
+    if (b.bgOverride) return [b.bgOverride.h, b.bgOverride.s, b.bgOverride.l]; // ユーザー指定を優先
+    if (b.disp === 'dark') return [H, clamp(S * 0.45, 0, 0.5), 0.13];          // 表示モード: ダーク指定
+    if (b.disp !== 'light' && L < 0.40) return [H, clamp(S * 0.45, 0, 0.5), 0.13]; // 自動: ダーク配色 → 暗い背景
+    if (b.metalAutoDark) return [H, clamp(S * 0.45, 0, 0.10), 0.13]; // 金属×暗い言葉: チャコール寄りの暗い背景
+    return lightBg(mode);
+  };
+  // 3案の元となるスキームを選ぶ。
+  // metallic: 相性パートナー表（§定番ペア）をシャッフルして3案（既存SCHEMESは使わない）
+  // 通常: SCHEMES をシャッフルして3つ選ぶ（クリックのたびに別の組み合わせ）
+  let picks;
+  if (b.technique) {   // KLK-139: 技法を選んだら3案ともその技法（金属の定番ペア・SCHEMES は使わない）
+    const t = b.technique;
+    picks = t.variants.map(v => ({ name: `${t.name}・${v.label}`, note: t.alias ? `${t.name}（${t.alias}）: ${t.note}` : `${t.name}: ${t.note}`,
+      make: (H, S, L) => techniqueColors(t, v, H, S, L, rng4) }));
+  } else if (b.metallic) {
+    const v = b.metallic.variant;
+    const famName = COLORS.find(c => c.key === b.metallic.famKey).name;
+    const partners = v.partners.slice();
+    for (let i = partners.length - 1; i > 0; i--) {
+      const k = Math.floor(rng() * (i + 1));
+      [partners[i], partners[k]] = [partners[k], partners[i]];
+    }
+    picks = partners.slice(0, 3).map(pt => ({
+      name: `${famName}×${pt.name}`, note: '金属色×相性色の定番ペア',
+      make: (H, S, L, rng) => ({
+        // main はスライダー反映済みの S/L（色相は variant 近傍）。sub/accent はパートナー由来
+        main:   [wrap(v.h + jit(rng, 4)), S, L],
+        sub:    [wrap(pt.sub[0] + jit(rng, 6)), pt.sub[1], clamp(pt.sub[2] + jit(rng, 0.03), 0, 0.95)],
+        accent: [wrap(pt.accent[0] + jit(rng, 6)), pt.accent[1], clamp(pt.accent[2] + jit(rng, 0.03), 0.05, 0.95)],
+      }),
+    }));
+  } else {
+    const pool = SCHEMES.slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+      const k = Math.floor(rng() * (i + 1));
+      [pool[i], pool[k]] = [pool[k], pool[i]];
+    }
+    picks = pool.slice(0, 3);
+  }
+  const modes = ['neutral', 'tint', 'soft'];
+  const sw = b.technique && b.technique.rule.bgRel ? b.technique.rule.bgRel.swatch : '';   // KLK-144: 見本の帯（表示だけ）
+  const familyFit = (b, c, bgc, fixedAccent) => fitFamily(c, bgc, b.family, familyExempt(b, bgc, fixedAccent));   // KLK-145
+  return picks.map((sc, i) => {
+    let c = sc.make(H, S, L, rng);
+    let note = sc.note;
+    let name = sc.name;
+    if (sameHue) {
+      c = toSameHue(c, H, S, L);
+      note = b.accentFam && !b.accentOverride ? '同系色モード: メイン・サブの色相を揃え、アクセントは選んだ傾向の色'
+                                             : '同系色モード: 色相を揃えて彩度・明度で差別化';
+    }
+    // アクセント固定: 指定色をそのまま使い、以降の自動調整はかけない
+    const fixedAccent = !!b.accentOverride;
+    if (fixedAccent) c.accent = [b.accentOverride.h, b.accentOverride.s, b.accentOverride.l];
+    const lightSlot = i >= lightFrom;               // KLK-140 改善ループ2: 暗い言葉の3案に混ぜる明るい案
+    let bgc = lightSlot ? lightBg(modes[i]) : bg(modes[i]);
+    if (b.technique) bgc = techniqueBg(b, bgc, lightBg);   // KLK-144: トリコロールの白い背景・金属の暗い背景
+    // KLK-140: 言葉ごとの味付け。利用者の明示指定（アクセント固定・同系色・金属）があれば適用しない
+    if (!b.metallic && !fixedAccent && !sameHue && !b.technique) {
+      if (hints.elegantBeige && i === 2 && !b.bgOverride && b.disp !== 'dark' && bgc[2] >= 0.40) {
+        const t = elegantBeigeOf(rng2);
+        c = { main: t.main, sub: t.sub, accent: t.accent };
+        bgc = t.bg;
+        name = 'ベージュ＋濃い一点';
+        note = 'エレガント: ベージュに濃い一点（黒・濃茶）と輝き（金・銀）を添えた型';
+      } else if (hints.luxShine && lightSlot) {
+        c.accent = luxShineOf(rng2);
+      } else if (hints.coolAccent) {
+        c.accent = coolAccentOf(rng2, bgc[2] < 0.40);
+      }
+    }
+    // KLK-142: アクセントカラーの傾向。固定が無ければ、上のどの経路のアクセントもこの色に置き換える
+    if (b.accentFam && !fixedAccent) {
+      c.accent = accentFamOf(b.accentFam, rng3, hslToHex(...bgc));
+      if (name === 'ベージュ＋濃い一点') note = 'エレガント: ベージュに濃い一点（黒・濃茶）と、選んだアクセントの色を添えた型';
+      if (b.metallic && !b.technique) {
+        name = `${COLORS.find(x => x.key === b.metallic.famKey).name}×${b.accentFam.name}`;
+        note = '金属色の定番ペアのサブに、選んだアクセントの傾向を合わせた配色';
+      }
+    }
+    if (b.technique && (fixedAccent || b.accentFam)) note += fixedAccent ? '（アクセントは固定の色）' : '（アクセントは選んだ傾向の色）';   // KLK-139
+    // ダークモード: 暗い背景に沈まないよう各色の明度を持ち上げる
+    if ((b.disp === 'dark' || b.metalAutoDark) && !b.bgOverride && !lightSlot) {   // KLK-140: 金属×暗い言葉も同じ持ち上げ（明るい案は除く）
+      const lift = col => [col[0], col[1], clamp(col[2] + (0.68 - col[2]) * 0.55, 0.40, 0.88)];
+      c = { main: lift(c.main), sub: lift(c.sub), accent: fixedAccent ? c.accent : lift(c.accent) };
+    }
+    // コントラスト強度: 背景との明度差を調整（サブは弱めに）
+    if (b.contrast) {
+      c = {
+        main:   applyContrast(c.main,   bgc[2], b.contrast, 1),
+        sub:    applyContrast(c.sub,    bgc[2], b.contrast, 0.5),
+        accent: fixedAccent ? c.accent : applyContrast(c.accent, bgc[2], b.contrast, 1),
+      };
+    }
+    // metallic: 後段のどの変換が S/L を動かしても main は必ず金属帯内で確定する（最終段クランプ）
+    if (b.metallic) {
+      c.main = clampMetalBand(c.main, b.metallic.variant, bgc[2] < 0.45);
+      if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam, bgc,
+        bgc[2] < 0.45 ? b.metallic.variant.band.lDark : b.metallic.variant.band.l);   // KLK-139・KLK-144
+      if (b.family) ({ c, bgc } = familyFit(b, c, bgc, fixedAccent));   // KLK-145: 最終段
+      if (b.family) note += `（色の系統: ${b.family.name}）`;
+      return sw ? { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, metal: true, swatch: sw }
+                : { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, metal: true };
+    }
+    if (b.technique) c = fitTechnique(c, b.technique.rule, fixedAccent || !!b.accentFam, bgc, null);   // KLK-139: 最終段
+    if (b.family) ({ c, bgc } = familyFit(b, c, bgc, fixedAccent));   // KLK-145: 最終段
+    if (b.family) note += `（色の系統: ${b.family.name}）`;
+    return sw ? { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc, swatch: sw }
+              : { name, note, main: c.main, sub: c.sub, accent: c.accent, bg: bgc };
+  });
+}
+
+/* ===== 描画 ============================================================== */
+// 折りたたんだ見出しの右端に、現在の設定を要約表示する
+function updateSummaries() {
+  const set = (id, txt) => { document.getElementById(id).textContent = txt; };
+  const famKey = document.querySelector('input[name=colorfam]:checked')?.value || '';
+  const fam = COLORS.find(c => c.key === famKey);
+  let sumColor = fam ? fam.name : '';
+  if (fam?.metallic) { // metallic は「ゴールド（黄み）」形式で色味も要約する
+    const mvKey = document.querySelector(`input[name=mv-${fam.key}]:checked`)?.value;
+    const mv = METALLICS[fam.key].variants.find(v => v.key === mvKey) || METALLICS[fam.key].variants[0];
+    sumColor = `${fam.name}（${mv.name}）`;
+  }
+  set('sumColor', sumColor);
+  const accKey = document.querySelector('input[name=accentfam]:checked')?.value || '';
+  const accName = ACCENT_FAMS[accKey] ? COLORS.find(c => c.key === accKey).name : '';
+  set('sumAccentFam', accName && document.getElementById('useAccent').checked ? `${accName}（固定が優先）` : accName);
+  const toneKey = document.querySelector('input[name=tone]:checked')?.value || '';
+  const tone = TONES.find(t => t.key === toneKey);
+  set('sumTone', tone ? tone.name : '');
+  const fyKey = document.querySelector('input[name=family]:checked')?.value || '';   // KLK-145
+  const fy = FAMILIES.find(f => f.key === fyKey);
+  set('sumFamily', fy ? fy.name : '');
+  const kw = [...document.querySelectorAll('#keywords input:checked')].filter(el => el.value).length;
+  set('sumKw', kw ? `${kw}個選択` : '');
+  const baseParts = [];
+  if (document.getElementById('useBase').checked) baseParts.push(document.getElementById('baseHex').value);
+  if (document.getElementById('useAccent').checked) baseParts.push('アクセント固定');
+  set('sumBase', baseParts.join(' / '));
+  set('sumBg', document.getElementById('useBg').checked ? document.getElementById('bgHex').value : '');
+  // KLK-139: 配色の技法。同系色・アクセントの指定と両方あるときは、どちらが効くかを添える
+  const tqKey = document.querySelector('input[name=technique]:checked')?.value || '';
+  const tech = TECHNIQUES.find(t => t.key === tqKey);
+  const same = document.getElementById('sameHue').checked;
+  set('sumMood', tech ? (same ? `${tech.name}（同系色は効きません）` : tech.name) : (same ? '同系色' : ''));
+  const techNotes = [];
+  if (tech && same) techNotes.push('技法を選んでいるため、「同系色でまとめる」は効きません（技法が優先）。');
+  if (tech && (document.getElementById('useAccent').checked || accName))
+    techNotes.push('アクセントは「アクセント固定」または「アクセントカラーの傾向」の色が優先され、技法はメイン・サブに効きます。');
+  if (tech && tech.rule.bgRel) {   // KLK-144
+    techNotes.push(tech.rule.bgRel.white
+      ? 'この技法は背景との明暗で決まるため、メインの明るさを調整し、明るい背景は白に近い色にします。'
+      : 'この技法は背景との明暗で決まるため、メインの明るさを調整します。');
+    if (document.getElementById('useBg').checked)
+      techNotes.push('背景カラーを指定しているため、技法の明暗の条件を満たせない場合があります。');
+  }
+  const techNote = document.getElementById('techNote');
+  techNote.textContent = techNotes.join(' ');
+  techNote.hidden = techNotes.length === 0;
+  const moved = ['warm','gender','formal','light','vivid','muted','contrast','age','season']
+    .some(id => +document.getElementById(id).value !== 0);
+  set('sumRatio', moved ? '調整あり' : '');
+  const disp = document.querySelector('input[name=dispmode]:checked')?.value;
+  set('sumDisp', { light: 'ライト', dark: 'ダーク' }[disp] || '');
+  set('sumCvd', document.getElementById('cvdCheck').checked ? 'ON' : '');
+}
+
+// 「別案」を決めるシード。ボタンで更新、スライダー調整中は保持する。
+let seed = Math.floor(mulberry32(1234)() * 1e9) || 1;
+// 生成結果を保持し、チップクリックの微調整モーダルから編集できるようにする
+let currentPatterns = [];
+let pristinePatterns = []; // 「元に戻す」用の生成直後スナップショット
+// コピー形式の選択（'cssvars'=エンジニア向け / 'hexlist'=デザイナー向け）。
+// 生成結果ではなく引き渡しの好みなので URL共有・リセットの対象には含めない。
+let copyFormat = 'cssvars';   // 'cssvars' | 'hexlist'
+const ROLE_NAMES = ['メイン', 'サブ', 'アクセント', '背景'];
+const ROLE_KEYS  = ['main', 'sub', 'accent', 'bg'];
+// 案の4色を CSS カスタムプロパティ形式で書き出す（常に単色HEX。微調整後の値も反映される）
+function cssVarsOf(p) {
+  const [main, sub, accent, bgc] = ROLE_KEYS.map(k => hslToHex(p[k][0], p[k][1], p[k][2]));
+  return `:root {\n  --color-main: ${main};\n  --color-sub: ${sub};\n  --color-accent: ${accent};\n  --color-bg: ${bgc};\n}`;
+}
+// デザイナー向け: 4色を「名前 HEX」の一覧で書き出す（常に単色HEX・改行区切り）
+function hexListOf(p) {
+  return ROLE_KEYS.map((k, i) => `${ROLE_NAMES[i]} ${hslToHex(p[k][0], p[k][1], p[k][2])}`).join('\n');
+}
+// コピー本文の呼び分け（純粋関数）。copyFormat をクリック時に参照するため最新形式でコピーされる。
+function copyTextOf(p) {
+  return copyFormat === 'hexlist' ? hexListOf(p) : cssVarsOf(p);
+}
+/* ===== モック生成画面への受け渡し (KLK-116) ================================
+   「CSS変数をコピー → 貼り付け」の手間を無くす。SCR-001（draft-gen/index.html）と
+   ローカルブリッジ配信時は同一オリジンなので、BroadcastChannel と localStorage の
+   両方に載せる（開いているタブには即時・後から開くタブには保管分が届く）。
+   ★名前は SCR-001 側の定数と一致させる（乖離は check_klk116 が検出する）。 */
+const HANDOFF_SCHEMA  = 'klk-palette-handoff';
+const HANDOFF_VERSION = 1;
+const HANDOFF_CHANNEL = 'klk-palette';
+const HANDOFF_KEY     = 'klk.paletteHandoff';
+// 1案 → 受け渡しデータ（純粋関数・常に単色 #rrggbb・微調整後の値を反映）
+function handoffPayloadOf(p, now) {
+  const [main, sub, accent, bgc] = ROLE_KEYS.map(k => hslToHex(p[k][0], p[k][1], p[k][2]));
+  return { schema: HANDOFF_SCHEMA, version: HANDOFF_VERSION,
+           colors: { main, sub, accent, bg: bgc }, sentAt: now == null ? Date.now() : now };
+}
+// 送信。file:// 直開きなど storage/Channel が使えない環境では false（呼び手が案内を出す）
+function sendHandoff(payload) {
+  let ok = false;
+  try { localStorage.setItem(HANDOFF_KEY, JSON.stringify(payload)); ok = true; } catch (e) {}
+  try { const ch = new BroadcastChannel(HANDOFF_CHANNEL); ch.postMessage(payload); ch.close(); ok = true; } catch (e) {}
+  return ok;
+}
+/* ===== URL共有 ===========================================================
+   入力状態＋seed を URLSearchParams に載せ、render のたびに history.replaceState で
+   同期する（アドレスバーのURLが常に現在の状態を指す）。乱数はシード付きのため
+   「入力状態＋seed」だけで生成結果を完全再現できる（微調整の手編集のみ対象外）。 */
+const URL_SLIDERS = ['warm','gender','formal','light','vivid','muted','contrast','age','season'];
+function syncURL(hasInput) {
+  if (!hasInput) { history.replaceState(null, '', location.pathname); return; } // 初期状態はパラメータ無し
+  const p = new URLSearchParams();
+  p.set('v', '1'); // スキーマ版（将来の互換判定用）
+  const famKey = document.querySelector('input[name=colorfam]:checked')?.value || '';
+  if (famKey) {
+    p.set('c', famKey);
+    if (COLORS.find(c => c.key === famKey)?.metallic) {
+      const mv = document.querySelector(`input[name=mv-${famKey}]:checked`)?.value;
+      if (mv) p.set('mv', mv);
+    }
+  }
+  const accKey = document.querySelector('input[name=accentfam]:checked')?.value || '';  // KLK-142
+  if (accKey) p.set('ac', accKey);
+  const tqKey = document.querySelector('input[name=technique]:checked')?.value || '';  // KLK-139
+  if (tqKey) p.set('tq', tqKey);
+  const cfKey = document.querySelector('input[name=family]:checked')?.value || '';  // KLK-145
+  if (cfKey) p.set('cf', cfKey);
+  const toneKey = document.querySelector('input[name=tone]:checked')?.value || '';
+  if (toneKey) p.set('t', toneKey);
+  const kws = [...document.querySelectorAll('#keywords input:checked')].map(el => el.value).filter(Boolean);
+  if (kws.length) p.set('k', kws.join(','));
+  URL_SLIDERS.forEach(id => {
+    const v = +document.getElementById(id).value;
+    if (v) p.set(id, String(v));
+  });
+  if (document.getElementById('useBase').checked) p.set('base', document.getElementById('basePick').value.slice(1).toLowerCase());
+  if (document.getElementById('useAccent').checked) p.set('accent', document.getElementById('accentPick').value.slice(1).toLowerCase());
+  if (document.getElementById('useBg').checked) p.set('bg', document.getElementById('bgPick').value.slice(1).toLowerCase());
+  if (document.getElementById('sameHue').checked) p.set('sh', '1');
+  const disp = document.querySelector('input[name=dispmode]:checked')?.value || 'auto';
+  if (disp !== 'auto') p.set('dm', disp);
+  if (document.getElementById('cvdCheck').checked) p.set('cvd', '1');
+  p.set('seed', String(seed));
+  history.replaceState(null, '', location.pathname + '?' + p.toString());
+}
+
+// ページ読み込み時の復元。不正値・未知キーはすべて黙って無視する（fail-safe）
+function restoreFromURL() {
+  const params = new URLSearchParams(location.search);
+  const KNOWN = ['v', 'c', 'mv', 'ac', 'tq', 'cf', 't', 'k', 'base', 'accent', 'bg', 'sh', 'dm', 'cvd', 'seed', ...URL_SLIDERS];
+  if (![...params.keys()].some(k => KNOWN.includes(k))) return false; // 既知キー無し → 従来どおり空の初期表示
+  const checkRadio = (sel) => { const el = document.querySelector(sel); if (el) el.checked = true; };
+  const famKey = params.get('c') || '';
+  if (famKey) checkRadio(`input[name=colorfam][value="${CSS.escape(famKey)}"]`);
+  const mv = params.get('mv');
+  if (mv && METALLICS[famKey]) checkRadio(`input[name=mv-${famKey}][value="${CSS.escape(mv)}"]`);
+  const ac = params.get('ac');  // KLK-142: アクセントカラーの傾向（mono・colorful・未知の値は無視）
+  if (ac && Object.prototype.hasOwnProperty.call(ACCENT_FAMS, ac)) checkRadio(`input[name=accentfam][value="${CSS.escape(ac)}"]`);
+  const tq = params.get('tq');  // KLK-139: 配色の技法（未知の値は無視）
+  if (tq && TECHNIQUES.some(x => x.key === tq)) checkRadio(`input[name=technique][value="${CSS.escape(tq)}"]`);
+  const cf = params.get('cf');  // KLK-145: 色の系統（未知の値は無視）
+  if (cf && FAMILIES.some(x => x.key === cf)) checkRadio(`input[name=family][value="${CSS.escape(cf)}"]`);
+  const t = params.get('t');
+  if (t) checkRadio(`input[name=tone][value="${CSS.escape(t)}"]`);
+  const k = params.get('k');
+  if (k) {
+    const inputs = [...document.querySelectorAll('#keywords input')];
+    k.split(',').forEach(val => {
+      const el = inputs.find(i => i.value === val); // 未知keyは黙って無視
+      if (el) el.checked = true;
+    });
+  }
+  URL_SLIDERS.forEach(id => {
+    if (!params.has(id)) return;
+    const v = parseInt(params.get(id), 10);
+    if (!Number.isNaN(v)) document.getElementById(id).value = clamp(v, -100, 100);
+  });
+  const hex6 = /^[0-9a-f]{6}$/i;
+  const setColor = (key, pickId, hexId, useId) => {
+    const v = params.get(key);
+    if (!v || !hex6.test(v)) return;
+    document.getElementById(pickId).value = '#' + v.toLowerCase();
+    document.getElementById(hexId).value = '#' + v.toLowerCase();
+    document.getElementById(useId).checked = true;
+  };
+  setColor('base', 'basePick', 'baseHex', 'useBase');
+  setColor('accent', 'accentPick', 'accentHex', 'useAccent');
+  setColor('bg', 'bgPick', 'bgHex', 'useBg');
+  if (params.get('sh') === '1') document.getElementById('sameHue').checked = true;
+  const dm = params.get('dm');
+  if (dm === 'light' || dm === 'dark') checkRadio(`input[name=dispmode][value="${dm}"]`);
+  if (params.get('cvd') === '1') document.getElementById('cvdCheck').checked = true;
+  const sd = parseInt(params.get('seed'), 10);
+  if (Number.isInteger(sd) && sd > 0) seed = sd; // 不正な seed は既定値のまま
+  syncBaseUI(); syncAccentUI(); syncBgUI(); syncMetallicUI();
+  render(); // render 末尾の syncURL で URL は正規形に整う
+  return true;
+}
+
+// KLK-145: 色の系統の注記。生成結果（pats）を見て書き、「色の系統」欄（#famNote）と出力欄（#famNoteOut）に同じ文を出す
+function familyNotes(b, pats) {
+  const fam = b && b.family;
+  const notes = [];
+  if (fam) {
+    const lo = fam.range.l[0];
+    const keptDark = p => !b.bgOverride && p.bg[2] < 0.40 && p.bg[2] < lo;   // familyExempt の bg と同じ条件
+    const hued = !!fam.range.h;   // KLK-146: 色相を持つ系統
+    const bx = !!fam.bgExempt;    // KLK-147: 背景を系統に入れない行
+    notes.push(bx ? `色の系統「${fam.name}」: 3色（メイン・サブ・アクセント）の色相・明るさ・彩度を系統の範囲に合わせます。背景は系統に入れず、そのまま使います。`
+      : hued ? `色の系統「${fam.name}」: 4色（メイン・サブ・アクセント・背景）の色相・明るさ・彩度を系統の範囲に合わせます。`
+      : `色の系統「${fam.name}」: 4色（メイン・サブ・アクセント・背景）の明るさ・彩度を系統の範囲に合わせます。`);
+    if (fam.textNote && !bx && !b.bgOverride && !b.metallic && pats.some(p => !keptDark(p)))   // KLK-146 L3: 金属のメインは見出しが金属の帯なので出さない
+      notes.push('4色とも明るい系統のため、見出しの色（メイン）と背景の明暗差は小さくなります。見出しや文字には濃い本文色を使ってください。');
+    if (fam.textNote && bx && !b.metallic && pats.some(p => p.bg[2] >= 0.40))   // KLK-147: 背景は系統の外だが、3色が明るく見える
+      notes.push(`系統「${fam.name}」の3色は明るく見える色のため、明るい背景の案では見出しの色（メイン）と背景の明暗差が小さくなります。見出しや文字には濃い本文色を使ってください。`);
+    const tone = document.querySelector('input[name=tone]:checked')?.value || '';
+    const moved = ['warm','gender','formal','light','vivid','muted','contrast','age','season']
+      .some(id => +document.getElementById(id).value !== 0);
+    if (tone || moved) notes.push('トーンやスライダーによる明るさ・鮮やかさの調整は、系統の範囲の中に収めます（系統が優先）。');
+    if (hued && b.mainHue) notes.push(bx   // KLK-147: 背景を系統に入れない行は背景に触れない
+      ? `メインカラーの傾向「${b.mainHue.name}」の色相はメインに残し、明るさ・彩度だけ系統に合わせます（サブ・アクセントは系統の色相）。`
+      : `メインカラーの傾向「${b.mainHue.name}」の色相はメインに残し、明るさ・彩度だけ系統に合わせます（サブ・アクセント・背景は系統の色相）。`);
+    if (!bx && b.bgOverride) notes.push('背景カラーの指定はそのまま使い、系統はメイン・サブ・アクセントに効きます。');
+    else if (!bx && pats.some(keptDark)) notes.push('暗い背景の案は背景を暗いまま使い、系統はメイン・サブ・アクセントに効きます。');
+    if (b.metallic) notes.push(bx   // KLK-147: 背景を系統に入れない行は背景に触れない
+      ? '金属（ゴールド・シルバー）のメインは金属らしい明るさ・彩度を優先し、系統はサブ・アクセントに効きます。'
+      : '金属（ゴールド・シルバー）のメインは金属らしい明るさ・彩度を優先し、系統はサブ・アクセント・背景に効きます。');
+    if (b.accentOverride) notes.push('固定したアクセントはそのまま使います。');
+    else if (b.accentFam) notes.push('アクセントの傾向は色相として使い、明るさ・彩度は系統に合わせます。');
+    if (b.technique) notes.push(hued
+      ? `技法「${b.technique.name}」の色相の関係は系統の色相の範囲に収めて（入りきらないときは縮めて）残し、明暗・彩度の条件は系統の範囲で満たせない場合があります（系統が優先）。`
+      : `技法「${b.technique.name}」の色相の関係は保ちますが、明暗・彩度の条件は系統の範囲で満たせない場合があります（系統が優先）。`);
+    const cf = document.querySelector('input[name=colorfam]:checked')?.value || '';
+    if (cf === 'mono' && fam.range.s) notes.push(hued ? 'モノトーンは系統の色相・彩度に合わせて、色みが付きます。'
+      : 'モノトーンは系統の彩度に合わせて、うっすら色みが付きます。');
+  }
+  const txt = notes.join(' ');
+  ['famNote', 'famNoteOut'].forEach(id => {
+    const el = document.getElementById(id);
+    el.textContent = txt;
+    el.hidden = !txt;
+  });
+}
+function render() {
+  updateSummaries();
+  closeEditor();
+  const b = computeBase();
+  if (!b.hasInput) {
+    currentPatterns = [];
+    document.getElementById('output').innerHTML =
+      '<div class="empty">言葉を選ぶか、スライダーを動かして「配色を生成」を押してください。</div>';
+    document.getElementById('outputTools').hidden = true;   // 空表示のときはコピー形式トグルを隠す
+    document.getElementById('techNoteOut').hidden = true;   // KLK-148: 空表示のときは注記の写しも隠す
+    document.getElementById('famNoteOut').hidden = true;    // KLK-145: 系統の注記も隠す
+    document.getElementById('famNote').hidden = true;
+    syncURL(false);
+    return;
+  }
+  currentPatterns = makePatterns(b, seed);
+  pristinePatterns = JSON.parse(JSON.stringify(currentPatterns));
+  document.getElementById('outputTools').hidden = false;    // 出力があるときトグルを見せる
+  // KLK-148: 「配色の傾向」欄の注記（updateSummaries が書く）を配色案の上にも写す。注記が無ければ隠す
+  const techNoteOut = document.getElementById('techNoteOut');
+  techNoteOut.textContent = document.getElementById('techNote').textContent;
+  techNoteOut.hidden = !techNoteOut.textContent;
+  familyNotes(b, currentPatterns);   // KLK-145
+  paintOutput();
+  syncURL(true);
+}
+function paintOutput() {
+  const out = document.getElementById('output');
+  // コピーボタンの表記を現在の形式に合わせる（切替時は paintOutput のみ再実行して更新）
+  const copyLabel = copyFormat === 'hexlist' ? 'HEXコード一覧をコピー' : 'CSS変数をコピー';
+  out.innerHTML = currentPatterns.map((p, pi) => {
+    const cols = ROLE_KEYS.map(k => hslToHex(p[k][0], p[k][1], p[k][2]));
+    const [main, sub, accent, bgc] = cols;
+    // metallic 案の参考表示: メインのグラデ（データ・HEX表記・コピー値は単色のまま）
+    const mainGrad = p.metal ? metalGrad(p.main[0], p.main[1], p.main[2]) : null;
+    // metallic 案のボタンは main のグラデ＋textOn(main)（金属CTAの定番見え）。通常案は accent
+    const btnBg = p.metal ? mainGrad : accent;
+    const btnFg = p.metal ? textOn(main) : textOn(accent);
+    const swatches = cols.map((hex, i) => `
+      <button type="button" class="sw" style="background:${i === 0 && mainGrad ? mainGrad : hex};color:${textOn(hex)}" data-p="${pi}" data-r="${i}" title="クリックで色を微調整">
+        <span class="role">${ROLE_NAMES[i]}</span>
+        <span class="hex">${hex.toUpperCase()}</span>
+      </button>`).join('');
+    // KLK-144: 技法の見本の帯（表示だけ。出力・コピー・受け渡しの HEX は4色の単色のまま）
+    const stripStyle = 'height:14px;border-radius:6px;margin:6px 0 2px;border:1px solid rgba(0,0,0,.12)';
+    const techStrip = p.swatch === 'gradient'
+      ? `<div class="tech-strip" aria-hidden="true" style="${stripStyle};background:linear-gradient(90deg, ${bgc}, ${sub}, ${main}, ${accent})" title="オンブレの見本（背景→サブ→メイン→アクセント）。表示だけで、出力は4色の単色です"></div>`
+      : p.swatch === 'split'
+      ? `<div class="tech-strip" aria-hidden="true" style="${stripStyle};background:linear-gradient(90deg, ${bgc} 50%, ${main} 50%)" title="バイカラーの見本（背景とメインの2色）"></div>`
+      : '';
+    // 70:25:5 の面積比バー（実務の目安: ベース70% / メイン25% / アクセント5%）
+    const ratioBar = `
+      <div class="ratio-bar" title="配色の面積比の目安: ベース(背景)70% / メイン25% / アクセント5%">
+        <span style="flex:70;background:${bgc};color:${textOn(bgc)}">ベース 70%</span>
+        <span style="flex:25;background:${main};color:${textOn(main)}">メイン 25%</span>
+        <span style="flex:5;background:${accent};color:${textOn(accent)}" title="アクセント 5%">5</span>
+      </div>`;
+    // 実際の面積比に近いサイト風モック（背景=bg / 見出し・フッター=main / カード=sub / CTA=accent）
+    const mock = `
+      <div class="mock-head">モック例（実際の面積比での見え方）</div>
+      <div class="mock" style="background:${bgc}">
+        <div class="mock-nav" style="border-bottom:1px solid ${sub}">
+          <b style="color:${main}"><i class="mock-logo-mark" style="background:${mainGrad || main}"></i>LOGO</b>
+          <span class="mock-gnav">
+            ${['MENU1', 'MENU2', 'MENU3', 'MENU4'].map(m =>
+              `<span style="color:${textOn(bgc)}">${m}</span>`).join('')}
+            <span class="mock-navbtn" style="background:${btnBg};color:${btnFg}">お問い合わせ</span>
+          </span>
+        </div>
+        <div class="mock-hero">
+          <b style="color:${main}">サイトの見出しテキスト</b>
+          <small style="color:${textOn(bgc)}">本文のサンプルです。実際の面積比で配色の印象を確認できます。</small>
+          <span class="mock-btn" style="background:${btnBg};color:${btnFg}">詳しく見る</span>
+        </div>
+        <div class="mock-cards">
+          ${['サービス', '実績', 'お知らせ'].map(t =>
+            `<div class="mock-card" style="background:${sub};color:${textOn(sub)}">${t}</div>`).join('')}
+        </div>
+        <div class="mock-footer" style="background:${main};color:${textOn(main)}">&copy; SAMPLE SITE</div>
+      </div>`;
+    // 可読性チェック: 実際に文字が載る組み合わせのコントラスト比を判定
+    const cvdOn = document.getElementById('cvdCheck').checked;
+    const contrastRow = `
+      <div class="contrast-row">
+        <small>可読性:</small>
+        ${contrastBadge('本文×背景', textOn(bgc), bgc)}
+        ${contrastBadge('見出し×背景', main, bgc)}
+        ${p.metal ? contrastBadge('ボタン文字×ボタン', textOn(main), main)
+                  : contrastBadge('ボタン文字×ボタン', textOn(accent), accent)}
+        ${cvdOn ? cvdBadge({ 'メイン': main, 'サブ': sub, 'アクセント': accent }) : ''}
+      </div>`;
+    return `
+      <div class="pattern">
+        <div class="pattern-head"><b>${p.name}</b><small>${p.note}</small><button type="button" class="css-copy" data-p="${pi}">${copyLabel}</button><button type="button" class="send-gen" data-p="${pi}" title="モック生成画面（生成設定）の配色欄へこの案を入れます">モック生成画面へ送る</button></div>
+        <div class="swatches">${swatches}</div>
+        ${techStrip}
+        ${ratioBar}
+        ${mock}
+        ${contrastRow}
+      </div>`;
+  }).join('');
+
+  // チップをクリックで微調整モーダルを開く
+  out.querySelectorAll('.sw').forEach(sw => {
+    // KLK-151: 読み上げ名に案名を足す（見えている「役割 HEX」を先頭に）
+    sw.setAttribute('aria-label',
+      `${ROLE_NAMES[+sw.dataset.r]} ${sw.querySelector('.hex').textContent} を微調整（${currentPatterns[+sw.dataset.p].name}）`);
+    sw.addEventListener('click', () => openEditor(+sw.dataset.p, +sw.dataset.r));
+  });
+  // コピー: currentPatterns から都度 HEX を再計算し、copyFormat も都度参照するため
+  // 微調整後の値と選択中の形式（CSS変数/HEX一覧）の両方が反映される
+  out.querySelectorAll('.css-copy').forEach(btn => {
+    btn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(copyTextOf(currentPatterns[+btn.dataset.p]));
+      btn.textContent = '✓ コピーしました';
+      setTimeout(() => { btn.textContent = copyLabel; }, 900);
+    });
+  });
+  // KLK-116: モック生成画面へ送る（貼り付け不要）。届かない環境ではコピーへ誘導する
+  out.querySelectorAll('.send-gen').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const ok = sendHandoff(handoffPayloadOf(currentPatterns[+btn.dataset.p]));
+      btn.textContent = ok ? '✓ 送りました（生成設定の画面で受け取れます）' : '送れません。「CSS変数をコピー」で貼り付けてください';
+      setTimeout(() => { btn.textContent = 'モック生成画面へ送る'; }, ok ? 2200 : 4000);
+    });
+  });
+}
+
+/* ===== 初期化 ============================================================ */
+function buildColors() {
+  const box = document.getElementById('colorfam');
+  const none = `<label class="chip color">
+      <input type="radio" name="colorfam" value="" checked><span><i class="none"></i>指定なし</span>
+    </label>`;
+  box.innerHTML = none + COLORS.map(c => {
+    let dot;
+    if (c.colorful) dot = 'background:conic-gradient(from 0deg,#ff5252,#ffb142,#fdd835,#66bb6a,#26c6da,#42a5f5,#7e57c2,#ff5252)';
+    else if (c.mono) dot = 'background:#9aa0a6';
+    else if (c.metallic) dot = 'background:' + metalGrad(c.h, c.s, c.l); // 金属風の見本ドット
+    else dot = 'background:' + hslToHex(c.h, c.s, c.l);
+    return `<label class="chip color">
+        <input type="radio" name="colorfam" value="${c.key}"><span><i style="${dot}"></i>${c.name}</span>
+      </label>`;
+  }).join('') + `
+    <div id="metallicVariant" class="mv" hidden>
+      ${Object.entries(METALLICS).map(([mk, def]) => `
+      <div class="mv-group" data-for="${mk}">
+        <span>${def.label}</span>
+        <div class="chips">
+          ${def.variants.map((v, i) => `
+          <label class="chip color">
+            <input type="radio" name="mv-${mk}" value="${v.key}"${i === 0 ? ' checked' : ''}><span><i style="background:${metalGrad(v.h, v.s, v.l)}"></i>${v.name}</span>
+          </label>`).join('')}
+        </div>
+      </div>`).join('')}
+    </div>`;
+}
+
+// KLK-142: アクセントカラーの傾向のチップ（COLORS の並び順で、ACCENT_FAMS にあるものだけ）
+function buildAccentFams() {
+  const box = document.getElementById('accentfam');
+  const none = `<label class="chip color">
+      <input type="radio" name="accentfam" value="" checked><span><i class="none"></i>指定なし</span>
+    </label>`;
+  box.innerHTML = none + COLORS.filter(c => ACCENT_FAMS[c.key]).map(c => {
+    const [h, s, l] = ACCENT_FAMS[c.key].light;
+    const dot = 'background:' + (c.metallic ? metalGrad(h, s, l) : hslToHex(h, s, l));
+    return `<label class="chip color">
+        <input type="radio" name="accentfam" value="${c.key}"><span><i style="${dot}"></i>${c.name}</span>
+      </label>`;
+  }).join('');
+}
+
+// KLK-139: 配色の技法のチップ（TECHNIQUES の並び順。同義の名前は括弧で併記）
+function buildTechniques() {
+  const box = document.getElementById('technique');
+  const none = `<label class="chip"><input type="radio" name="technique" value="" checked><span>指定なし</span></label>`;
+  box.innerHTML = none + TECHNIQUES.map(t => `<label class="chip" title="${t.note}">
+      <input type="radio" name="technique" value="${t.key}"><span>${t.alias ? `${t.name}（${t.alias}）` : t.name}</span>
+    </label>`).join('');
+}
+
+// gold/silver 選択時のみ、対応する色味サブ選択（#metallicVariant）を表示する
+function syncMetallicUI() {
+  const famKey = document.querySelector('input[name=colorfam]:checked')?.value || '';
+  const isMetal = !!COLORS.find(c => c.key === famKey)?.metallic;
+  const box = document.getElementById('metallicVariant');
+  box.hidden = !isMetal;
+  box.querySelectorAll('.mv-group').forEach(g => { g.hidden = g.dataset.for !== famKey; });
+}
+
+function buildTones() {
+  const box = document.getElementById('tones');
+  const none = `<label class="chip color">
+      <input type="radio" name="tone" value="" checked><span><i class="none"></i>指定なし</span>
+    </label>`;
+  box.innerHTML = none + TONES.map(t => `
+    <label class="chip color">
+      <input type="radio" name="tone" value="${t.key}"><span><i style="background:${hslToHex(210, t.s, t.l)}"></i>${t.name}</span>
+    </label>`).join('');
+}
+
+function buildFamilies() {   // KLK-145
+  const box = document.getElementById('family');
+  const none = `<label class="chip color"><input type="radio" name="family" value="" checked><span><i class="none"></i>指定なし</span></label>`;
+  box.innerHTML = none + FAMILIES.map(f => `<label class="chip color" title="${f.note}">
+      <input type="radio" name="family" value="${f.key}"><span><i style="background:${hslToHex(...f.dot)}"></i>${f.name}</span>
+    </label>`).join('');
+}
+
+// ジャンル（業種）だけは色相の平均で濁らないよう単一選択（radio）にする
+const GENRE_CAT = 'ジャンル（業種）';
+function buildKeywords() {
+  const box = document.getElementById('keywords');
+  box.innerHTML = Object.entries(KEYWORDS).map(([cat, items]) => {
+    const isGenre = cat === GENRE_CAT;
+    // ジャンルは radio ＋ 先頭「指定なし」(value="" = colorfam/tone の既存「指定なし」と同型)
+    const none = isGenre ? `
+          <label class="chip">
+            <input type="radio" name="kwgenre" value="" checked><span>指定なし</span>
+          </label>` : '';
+    return `
+    <div class="kw-group">
+      <span>${cat}</span>
+      <div class="chips">${none}
+        ${Object.keys(items).map(k => isGenre ? `
+          <label class="chip">
+            <input type="radio" name="kwgenre" value="${cat}/${k}"><span>${k}</span>
+          </label>` : `
+          <label class="chip">
+            <input type="checkbox" value="${cat}/${k}"><span>${k}</span>
+          </label>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// --- 基準カラーの操作（カラーピッカーとテキストを同期・ON/OFF切替）---
+const basePick = document.getElementById('basePick');
+const baseHex  = document.getElementById('baseHex');
+const useBase  = document.getElementById('useBase');
+const baseBox  = document.getElementById('basecolor');
+function syncBaseUI() {
+  baseBox.classList.toggle('off', !useBase.checked);
+  basePick.disabled = baseHex.disabled = !useBase.checked;   // KLK-151: OFF の欄に Tab を止めない
+}
+useBase.addEventListener('change', () => { syncBaseUI(); render(); });
+basePick.addEventListener('input', () => { baseHex.value = basePick.value; render(); });
+baseHex.addEventListener('input', () => {
+  if (/^#?[0-9a-f]{6}$/i.test(baseHex.value.trim())) {
+    basePick.value = baseHex.value.trim().replace(/^#?/, '#');
+    render();
+  }
+});
+
+// --- アクセントカラーの操作（基準カラーと同じ仕組み）---
+const accentPick = document.getElementById('accentPick');
+const accentHex  = document.getElementById('accentHex');
+const useAccent  = document.getElementById('useAccent');
+const accentBox  = document.getElementById('accentcolor');
+function syncAccentUI() {
+  accentBox.classList.toggle('off', !useAccent.checked);
+  accentPick.disabled = accentHex.disabled = !useAccent.checked;   // KLK-151: OFF の欄に Tab を止めない
+}
+useAccent.addEventListener('change', () => { syncAccentUI(); render(); });
+accentPick.addEventListener('input', () => { accentHex.value = accentPick.value; render(); });
+accentHex.addEventListener('input', () => {
+  if (/^#?[0-9a-f]{6}$/i.test(accentHex.value.trim())) {
+    accentPick.value = accentHex.value.trim().replace(/^#?/, '#');
+    render();
+  }
+});
+
+// --- 背景カラーの操作（ピッカー・テキスト・プリセット・ON/OFF）---
+const bgPick = document.getElementById('bgPick');
+const bgHex  = document.getElementById('bgHex');
+const useBg  = document.getElementById('useBg');
+const bgBox  = document.getElementById('bgcolor');
+const BG_PRESETS = [
+  { name: '白',          hex: '#ffffff' },
+  { name: 'オフホワイト', hex: '#faf8f3' },
+  { name: 'ベージュ',     hex: '#f2e9d8' },
+  { name: 'ライトグレー', hex: '#eef0f2' },
+  { name: 'ダーク',       hex: '#1e2126' },
+];
+document.getElementById('bgPresets').innerHTML = BG_PRESETS.map(p =>
+  `<button type="button" data-hex="${p.hex}"><i style="background:${p.hex}"></i>${p.name}</button>`).join('');
+function syncBgUI() {
+  bgBox.classList.toggle('off', !useBg.checked);
+  // KLK-151: OFF の欄とプリセットに Tab を止めない
+  bgPick.disabled = bgHex.disabled = !useBg.checked;
+  bgBox.querySelectorAll('.presets button').forEach(b => { b.disabled = !useBg.checked; });
+}
+function setBg(hex) { bgPick.value = hex; bgHex.value = hex; }
+useBg.addEventListener('change', () => { syncBgUI(); render(); });
+bgPick.addEventListener('input', () => { bgHex.value = bgPick.value; render(); });
+bgHex.addEventListener('input', () => {
+  if (/^#?[0-9a-f]{6}$/i.test(bgHex.value.trim())) {
+    bgPick.value = bgHex.value.trim().replace(/^#?/, '#');
+    render();
+  }
+});
+document.getElementById('bgPresets').addEventListener('click', (e) => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  setBg(btn.dataset.hex);
+  useBg.checked = true; syncBgUI();
+  render();
+});
+
+/* ===== カラーチップの微調整モーダル ======================================
+   チップをクリック → H/S/L スライダーとHEX入力でその色だけを編集する。
+   編集は currentPatterns に直接反映され、モック・比率バー・可読性バッジも
+   連動して更新される。「元に戻す」は生成直後のスナップショットへ戻す。 */
+let editing = null; // { pi: パターン番号, ri: 役割番号, key: 'main'等 }
+const edOverlay = document.getElementById('editor');
+const edH = document.getElementById('edH');
+const edS = document.getElementById('edS');
+const edL = document.getElementById('edL');
+const edHexInput = document.getElementById('edHex');
+// KLK-151: 開いている間は背後（body 直下の header と .wrap）を inert にする
+const edBehind = [document.querySelector('body > header'), document.querySelector('body > .wrap')];
+
+function openEditor(pi, ri) {
+  editing = { pi, ri, key: ROLE_KEYS[ri] };
+  document.getElementById('edTitle').textContent =
+    `${ROLE_NAMES[ri]}カラーを調整（${currentPatterns[pi].name}）`;
+  syncEditorSliders();
+  refreshEditorUI();
+  edOverlay.hidden = false;
+  edBehind.forEach(el => { el.inert = true; });   // KLK-151: 開いている間は背後へ Tab で出ない・読み上げからも外す
+  document.getElementById('edClose').focus();     // KLK-151: キーで開いたときだけ × に枠が出る
+}
+// render() の先頭からも呼ばれる。フォーカスは動かさない（KLK-151）。開いていた {pi, ri}（無ければ null）を返す
+function closeEditor() {
+  const was = editing && { pi: editing.pi, ri: editing.ri };
+  editing = null;
+  edOverlay.hidden = true;
+  edBehind.forEach(el => { el.inert = false; });
+  return was;
+}
+// KLK-151: 利用者が閉じたとき（×・Esc・背景）だけ、開いた元の四角へ戻す。
+// 四角は微調整のたびに作り直されるので、data-p・data-r で探し直す
+function closeEditorByUser(defer) {
+  const was = closeEditor();
+  if (!was) return;
+  const back = () => {
+    const sw = document.querySelector(`#output .sw[data-p="${was.pi}"][data-r="${was.ri}"]`);
+    if (sw) sw.focus();
+  };
+  if (!defer) { back(); return; }
+  // 背景を押したときは直後の mousedown でフォーカスが body へ外れるので遅らせる。
+  // その間に開き直された・別の場所へ移ったときは戻さない
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (editing === null && (a === null || a === document.body)) back();
+  }, 0);
+}
+function syncEditorSliders() {
+  const c = currentPatterns[editing.pi][editing.key];
+  edH.value = Math.round(c[0]);
+  edS.value = Math.round(c[1] * 100);
+  edL.value = Math.round(c[2] * 100);
+}
+function refreshEditorUI(skipHexInput) {
+  const c = currentPatterns[editing.pi][editing.key];
+  const hex = hslToHex(c[0], c[1], c[2]);
+  document.getElementById('edHv').textContent = `${Math.round(c[0])}°`;
+  document.getElementById('edSv').textContent = Math.round(c[1] * 100);
+  document.getElementById('edLv').textContent = Math.round(c[2] * 100);
+  const swEl = document.getElementById('edSwatch');
+  swEl.style.background = hex;
+  swEl.style.color = textOn(hex);
+  document.getElementById('edHexLabel').textContent = hex.toUpperCase();
+  if (!skipHexInput) edHexInput.value = hex; // HEX入力中はカーソルを飛ばさない
+}
+[edH, edS, edL].forEach(el => el.addEventListener('input', () => {
+  if (!editing) return;
+  currentPatterns[editing.pi][editing.key] = [+edH.value, +edS.value / 100, +edL.value / 100];
+  paintOutput();
+  refreshEditorUI();
+}));
+edHexInput.addEventListener('input', () => {
+  if (!editing) return;
+  const hsl = hexToHsl(edHexInput.value);
+  if (!hsl) return;
+  currentPatterns[editing.pi][editing.key] = [hsl.h, hsl.s, hsl.l];
+  syncEditorSliders();
+  paintOutput();
+  refreshEditorUI(true);
+});
+document.getElementById('edCopy').addEventListener('click', (e) => {
+  if (!editing) return;
+  const c = currentPatterns[editing.pi][editing.key];
+  navigator.clipboard?.writeText(hslToHex(c[0], c[1], c[2]));
+  e.target.textContent = '✓ コピーしました';
+  setTimeout(() => { e.target.textContent = 'HEXをコピー'; }, 900);
+});
+document.getElementById('edReset').addEventListener('click', () => {
+  if (!editing) return;
+  currentPatterns[editing.pi][editing.key] = pristinePatterns[editing.pi][editing.key].slice();
+  syncEditorSliders();
+  paintOutput();
+  refreshEditorUI();
+});
+document.getElementById('edClose').addEventListener('click', () => closeEditorByUser(false));
+// 背景で「押し始めた」ときだけ閉じる。click判定だと、スライダーをドラッグして
+// モーダル外で指を離した場合に背景クリック扱いになり、誤って閉じてしまう。
+edOverlay.addEventListener('pointerdown', (e) => { if (e.target === edOverlay) closeEditorByUser(true); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEditorByUser(false); });
+
+buildColors();
+buildAccentFams();
+buildTechniques();
+buildTones();
+buildFamilies();
+buildKeywords();
+syncBaseUI();
+syncAccentUI();
+syncBgUI();
+syncMetallicUI();
+
+// カラー選択が変わったら色味サブ選択の表示を同期する（委譲リスナー）
+document.getElementById('colorfam').addEventListener('change', syncMetallicUI);
+
+// URLパラメータがあれば状態を復元して再生成する（共有リンクを開いたとき）
+restoreFromURL();
+
+// --- トーンチップ: 選ぶとスライダー3本をプリセット位置へ動かす ---
+document.getElementById('tones').addEventListener('change', (e) => {
+  const t = TONES.find(x => x.key === e.target.value);
+  if (t) {
+    document.getElementById('light').value = t.light;
+    document.getElementById('vivid').value = t.vivid;
+    document.getElementById('muted').value = t.muted;
+  } else {
+    // 「指定なし」= トーンの効果をクリア
+    ['light', 'vivid', 'muted'].forEach(id => document.getElementById(id).value = 0);
+  }
+  render();
+});
+// スライダーを手で動かしたらトーン選択を外す（プリセットと食い違うため）
+['light', 'vivid', 'muted'].forEach(id =>
+  document.getElementById(id).addEventListener('input', () => {
+    document.querySelector('input[name=tone][value=""]').checked = true;
+  }));
+
+// --- 「割合を決める」のスライダーだけを初期値に戻す ---
+// 左右対称のスライダーは中央(0)へ。「くすみ」のみ一方通行のため左端(0=純色)へ。
+document.getElementById('sliderReset').addEventListener('click', () => {
+  ['warm','gender','formal','light','vivid','muted','contrast','age','season']
+    .forEach(id => document.getElementById(id).value = 0);
+  document.querySelector('input[name=tone][value=""]').checked = true; // トーンのプリセットも解除
+  render();
+});
+// 「配色を生成」= シードを更新して別案へシャッフル
+document.getElementById('gen').addEventListener('click', () => {
+  seed = Math.floor(Math.random() * 1e9) || 1;
+  render();
+});
+// 「URLをコピー」: render 末尾の syncURL により location.href は常に現在状態を指す
+document.getElementById('share').addEventListener('click', (e) => {
+  navigator.clipboard?.writeText(location.href);
+  e.target.textContent = '✓ コピーしました';
+  setTimeout(() => { e.target.textContent = 'URLをコピー'; }, 900);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  document.querySelectorAll('#keywords input').forEach(el => el.checked = false);
+  document.querySelector('input[name=kwgenre][value=""]').checked = true; // ジャンルは「指定なし」へ
+  document.querySelector('input[name=colorfam][value=""]').checked = true;
+  document.querySelector('input[name=accentfam][value=""]').checked = true;  // KLK-142
+  document.querySelector('input[name=technique][value=""]').checked = true;  // KLK-139
+  document.querySelector('input[name=family][value=""]').checked = true;  // KLK-145
+  document.querySelector('input[name=mv-gold][value="yellow"]').checked = true;  // 色味は先頭値へ
+  document.querySelector('input[name=mv-silver][value="cool"]').checked = true;
+  syncMetallicUI();
+  ['warm','gender','formal','light','vivid','muted','contrast','age','season']
+    .forEach(id => document.getElementById(id).value = 0);
+  useBase.checked = false; syncBaseUI();
+  useAccent.checked = false; syncAccentUI();
+  useBg.checked = false; syncBgUI();
+  document.getElementById('sameHue').checked = false;
+  document.querySelector('input[name=tone][value=""]').checked = true;
+  document.querySelector('input[name=dispmode][value="auto"]').checked = true;
+  document.getElementById('cvdCheck').checked = false;
+  render();
+});
+document.getElementById('sameHue').addEventListener('change', render);
+// 入力が変わったら自動で更新（生成ボタンを押さなくても反映）
+// ※ .panel 内に限定する。モーダル(#editor)内のH/S/Lスライダーも .slider 構造を
+//    使っているため、限定しないと微調整のたびに再生成が走りモーダルが閉じてしまう
+document.querySelectorAll('#colorfam input, #accentfam input, #technique input, #family input, #keywords input, .panel .slider input').forEach(el =>
+  el.addEventListener('input', render));
+document.querySelectorAll('#dispmode input').forEach(el => el.addEventListener('change', render));
+document.getElementById('cvdCheck').addEventListener('change', render);
+// コピー形式トグル: UIは #output の外で再描画されないため静的に1回だけ登録する。
+// 変更時は paintOutput のみ再実行し（render は呼ばない）、微調整済みの currentPatterns を保持したまま
+// ボタン表記だけを新形式へ更新する。
+document.querySelectorAll('input[name=copyfmt]').forEach(el =>
+  el.addEventListener('change', () => {
+    copyFormat = document.querySelector('input[name=copyfmt]:checked').value;
+    if (currentPatterns.length) paintOutput();
+  }));
+</script>
+</body>
+</html>

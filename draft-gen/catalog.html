@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>実績カタログ | デザインラフ・ジェネレーター</title><!-- SCR-004 -->
+<!--
+  KLK-013 SCR-004 実績カタログ本体（committed 静的シェル）。
+  ★ 機密ゼロ：カタログ実データ（案件名・画像）を一切含まない「器」。起動時に同一オリジン
+    /catalog.json ・ /catalog/img/{file} から読む（ブリッジ配信・§3.1）。file:// 直開き時は
+    /health プローブ失敗で空状態＋起動案内にフォールバックし壊れない（NFR-005）。
+  ★ 外部依存ゼロ：CDN・外部CSS/JS・Webフォント・外部画像URL・外部 fetch を使わない。
+-->
+<style>
+  :root {
+    --color-base: #FFFFFF; --color-main: #64B9E6; --color-main-deep: #2E8BC9;
+    --color-link: #1C6FA6; --color-accent: #FF4568; --color-accent-2: #F9BA5D;
+    --color-text: #374151; --color-border: #D6E9F5; --color-bg-subtle: #F0F7FC; --color-text-sub: #6B7280;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+    color: var(--color-text); background: var(--color-bg-subtle); line-height: 1.6; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 20px 60px; }
+
+  header.hd { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  header.hd h1 { font-size: 21px; margin: 6px 0; }
+  header.hd .cnt { color: var(--color-text-sub); font-size: 13px; }
+
+  /* 社外秘の注記 */
+  .secure-note { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; padding: 9px 13px;
+    background: #FFF0F3; border: 1px solid var(--color-accent); border-radius: 8px; font-size: 12.5px; }
+  .secure-note .mk { color: var(--color-accent); font-weight: 700; }
+
+  /* ブリッジ状態バナー */
+  .bridge-state { margin: 12px 0 0; padding: 10px 13px; border-radius: 8px; font-size: 12.5px;
+    border: 1px solid var(--color-border); background: #fff; display: none; }
+  .bridge-state.warn { display: block; background: #FFF8E8; border-color: var(--color-accent-2); }
+  .bridge-state code { background: var(--color-bg-subtle); padding: 1px 6px; border-radius: 4px; }
+
+  /* ツールバー:検索+追加 */
+  .toolbar { display: flex; gap: 10px; align-items: center; margin: 16px 0 0; flex-wrap: wrap; }
+  .search { flex: 1 1 240px; display: flex; align-items: center; gap: 6px; background: #fff;
+    border: 1px solid var(--color-border); border-radius: 8px; padding: 8px 12px; }
+  .search input { border: none; outline: none; width: 100%; font-size: 14px; color: var(--color-text); background: none; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; cursor: pointer;
+    border-radius: 8px; font-size: 13px; padding: 9px 16px; border: 1px solid var(--color-border); background: #fff; color: var(--color-link); }
+  .btn.primary { background: var(--color-main-deep); color: #fff; border: none; font-weight: 700; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* フィルタ */
+  .filters { background: #fff; border: 1px solid var(--color-border); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+  .frow { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; flex-wrap: wrap; }
+  .frow .flabel { font-size: 12px; color: var(--color-text-sub); width: 64px; flex: none; padding-top: 4px; }
+  .fchips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .fchip { font-size: 12px; border: 1px solid var(--color-border); border-radius: 999px; padding: 4px 12px; background: #fff; cursor: pointer; }
+  .fchip.on { background: var(--color-main-deep); color: #fff; border-color: var(--color-main-deep); }
+  .fchip.color { display: inline-flex; align-items: center; gap: 6px; }
+  .fchip.color .sw { width: 12px; height: 12px; border-radius: 3px; }
+  /* KLK-119: 背景トーンのチップ。見た目は主配色と同じだが **.color とは別クラス**にする。
+     check_klk013 S3 が .fchip.color .sw をちょうど16件と数えているため、混ぜると誤検出になる。 */
+  .fchip.tone { display: inline-flex; align-items: center; gap: 6px; }
+  .fchip.tone .sw { width: 12px; height: 12px; border-radius: 3px; }
+
+  .result-meta { display: flex; justify-content: space-between; align-items: center; margin: 16px 0 8px; font-size: 12.5px; color: var(--color-text-sub); flex-wrap: wrap; gap: 8px; }
+  .result-meta select { font-size: 12.5px; border: 1px solid var(--color-border); border-radius: 6px; padding: 4px 8px; background: #fff; color: var(--color-text); }
+
+  /* カタロググリッド */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px,1fr)); gap: 14px; }
+  .item { background: #fff; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; }
+  .item .shot { aspect-ratio: 4/3; position: relative; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, var(--color-main) 0%, var(--color-accent-2) 100%);
+    color: #fff; font-size: 13px; text-align: center; padding: 8px; overflow: hidden; }
+  .item .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+  .item .src { position: absolute; top: 6px; left: 6px; font-size: 10px; padding: 2px 7px; border-radius: 4px; color: #fff; z-index: 1; }
+  .item .src.own { background: rgba(30,122,67,.9); }
+  .item .src.ref { background: rgba(201,130,31,.92); }
+  .item .zoom { position: absolute; bottom: 6px; right: 6px; font-size: 12px; background: rgba(0,0,0,.4); padding: 2px 6px; border-radius: 4px; z-index: 1; }
+  .item .meta { padding: 10px 12px; }
+  .item .cap { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  .item .tags { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+  .item .tags span { font-size: 10.5px; background: var(--color-bg-subtle); border: 1px solid var(--color-border); border-radius: 999px; padding: 2px 8px; }
+  .item .use { display: block; text-align: center; font-size: 12px; text-decoration: none; color: var(--color-link);
+    border: 1px solid var(--color-border); border-radius: 6px; padding: 6px; }
+  .item .use:hover { background: var(--color-bg-subtle); }
+
+  .empty { background: #fff; border: 1px dashed var(--color-border); border-radius: 12px; padding: 40px 20px; text-align: center; color: var(--color-text-sub); font-size: 13.5px; }
+  .empty .big { font-size: 34px; }
+
+  /* 画像追加(REQ-106) */
+  .uploader { background: #fff; border: 1px solid var(--color-border); border-radius: 12px; padding: 18px 20px; margin-top: 26px; }
+  .uploader h2 { font-size: 16px; margin: 0 0 4px; }
+  .uploader .sub { font-size: 12.5px; color: var(--color-text-sub); margin: 0 0 12px; }
+  .dropzone { border: 2px dashed var(--color-main); border-radius: 10px; background: var(--color-bg-subtle);
+    padding: 26px; text-align: center; color: var(--color-text-sub); }
+  .dropzone .big { font-size: 30px; }
+  .dropzone .t { font-size: 14px; color: var(--color-text); margin: 6px 0 2px; }
+  /* KLK-063: 実働ドロップゾーン。クリックで選択・D&D 受け入れ・ブリッジ未起動時は無効表示 */
+  .dropzone { cursor: pointer; display: block; transition: background .12s, border-color .12s; }
+  .dropzone.over { background: #e4f0fb; border-color: var(--color-link); }
+  .dropzone.disabled { cursor: not-allowed; opacity: .55; }
+  .dropzone .dz-alt { font-size: 11.5px; margin: 8px 0 0; }
+  .upload-status { font-size: 12.5px; color: var(--color-text-sub); margin: 10px 0 0; min-height: 1.2em; }
+  .import-actions { margin-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .import-status { font-size: 12.5px; color: var(--color-text-sub); }
+  .autotag { margin-top: 14px; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; }
+  .autotag .at-head { background: var(--color-bg-subtle); padding: 8px 12px; font-size: 12.5px; color: var(--color-text); border-bottom: 1px solid var(--color-border); }
+  .autotag .at-body { padding: 12px; font-size: 12.5px; color: var(--color-text-sub); }
+  /* KLK-064: 承認フォーム（AI の提案を画面で確認・修正して登録する） */
+  .at-list { padding: 0 12px; }
+  .pitem { border: 1px solid var(--color-border); border-radius: 10px; padding: 12px; margin: 0 0 12px;
+    display: grid; grid-template-columns: 132px 1fr; gap: 14px; background: #fff; }
+  .pitem.excluded { opacity: .5; background: var(--color-bg-subtle); }
+  .pitem .pthumb { width: 132px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-bg-subtle); }
+  .pfields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .pfields label { font-size: 11.5px; color: var(--color-text-sub); display: block; }
+  .pfields select, .pfields input[type=text] { width: 100%; padding: 5px 7px; font-size: 12.5px;
+    border: 1px solid var(--color-border); border-radius: 6px; background: #fff; color: var(--color-text); }
+  .pcolors { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .pcolors span.lbl { font-size: 11.5px; color: var(--color-text-sub); }
+  .pcolors label { font-size: 12px; display: inline-flex; align-items: center; gap: 3px; }
+  .pactions { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; font-size: 12px; }
+  .at-foot { padding: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    border-top: 1px solid var(--color-border); background: var(--color-bg-subtle); }
+  .at-count { font-size: 12.5px; color: var(--color-text); }
+  /* アップロード完了モーダル */
+  .up-modal-back { display: none; position: fixed; inset: 0; z-index: 300; background: rgba(20,30,40,.72);
+    align-items: center; justify-content: center; padding: 20px; }
+  .up-modal-back.open { display: flex; }
+  .up-modal { background: #fff; border-radius: 12px; max-width: 460px; width: 100%; padding: 24px; text-align: center; position: relative; }
+  .up-modal h3 { margin: 4px 0 10px; font-size: 17px; }
+  .up-modal p { font-size: 13px; color: var(--color-text-sub); margin: 0 0 6px; }
+  .up-modal .um-actions { margin-top: 18px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .up-modal .um-close { position: absolute; top: 8px; right: 12px; border: none; background: none; font-size: 20px; cursor: pointer; color: var(--color-text-sub); }
+  /* KLK-068: 削除ボタンと確認モーダル */
+  .meta-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .item .del { border: 1px solid var(--color-border); background: #fff; border-radius: 6px;
+    font-size: 13px; line-height: 1; padding: 4px 7px; cursor: pointer; color: var(--color-text-sub); }
+  .item .del:hover { border-color: #c0392b; color: #c0392b; background: #fdf1ef; }
+  /* KLK-120: 登録済みエントリの編集。削除(.del)と同じ見た目で、色だけ危険色にしない */
+  .item .edit { border: 1px solid var(--color-border); background: #fff; border-radius: 6px;
+                cursor: pointer; font-size: 13px; line-height: 1; padding: 5px 7px; margin-left: 6px; }
+  .item .edit:hover { border-color: var(--color-accent, #2c5f8a); color: var(--color-accent, #2c5f8a); background: #f2f7fb; }
+  .edit-modal { max-width: 720px; text-align: left; }
+  .edit-modal .ef { display: grid; grid-template-columns: 92px 1fr; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+  .edit-modal .ef label { font-size: 12px; color: var(--color-text-sub); }
+  .edit-modal .ef input[type=text], .edit-modal .ef select { width: 100%; padding: 6px 8px; font-size: 13px; }
+  .edit-modal .egroup { margin: 10px 0; }
+  .edit-modal .egroup > .lbl { display: block; font-size: 12px; color: var(--color-text-sub); margin-bottom: 4px; }
+  .edit-modal .egroup label { font-size: 12.5px; margin-right: 10px; white-space: nowrap; }
+  .edit-modal .eid { font-size: 11.5px; color: var(--color-text-sub); }
+  .del-modal .dm-target { display: flex; gap: 12px; align-items: center; text-align: left;
+    border: 1px solid var(--color-border); border-radius: 8px; padding: 10px; margin: 12px 0; background: var(--color-bg-subtle); }
+  .del-modal .dm-target img { width: 96px; height: 68px; object-fit: cover; border-radius: 6px; background: #fff; }
+  .del-modal .dm-target .dm-t { font-size: 13px; color: var(--color-text); }
+  .del-modal .dm-target .dm-id { font-size: 11.5px; color: var(--color-text-sub); }
+  .del-modal .danger { background: #c0392b; border-color: #c0392b; color: #fff; }
+
+  /* モーダル(SCR-001/002 と同方式・CSS-only チェックボックストグル) */
+  .modal-toggle { display: none; }
+  .modal-back { display: none; position: fixed; inset: 0; z-index: 200; background: rgba(20,30,40,.72); align-items: center; justify-content: center; padding: 20px; }
+  .modal-toggle:checked + .modal-back { display: flex; }
+  .m-backdrop { position: absolute; inset: 0; cursor: zoom-out; }
+  .modal { background: #fff; border-radius: 12px; max-width: 600px; width: 100%; max-height: 90vh; overflow: hidden; position: relative; z-index: 1; }
+  .modal .m-scroll { max-height: 90vh; overflow-y: auto; }
+  .modal .m-img { width: 100%; min-height: 140px; background: linear-gradient(135deg, var(--color-main), var(--color-accent-2)); display: flex; align-items: center; justify-content: center; color: #fff; border-radius: 12px 12px 0 0; overflow: hidden; }
+  .modal .m-img img { display: block; width: 100%; height: auto; background: #111; }
+  .modal .m-body { padding: 14px 18px 18px; }
+  .modal .m-body h3 { margin: 0 0 6px; font-size: 15px; }
+  .modal .m-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .modal .m-tags span { font-size: 11.5px; background: var(--color-bg-subtle); border: 1px solid var(--color-border); border-radius: 999px; padding: 3px 10px; }
+  .modal .m-close { position: absolute; top: 10px; right: 12px; z-index: 1; width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(0,0,0,.5); color: #fff; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; font-size: 18px; cursor: pointer; }
+  .modal .m-note { font-size: 11px; color: var(--color-text-sub); }
+
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .frow .flabel { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hd">
+    <h1>実績カタログ</h1>
+    <span class="cnt" id="headCount">読み込み中…</span>
+  </header>
+
+  <div class="secure-note">
+    <span class="mk">🔒</span>
+    <span>この画面で扱う画像は<b>社外秘</b>(クライアント名等を含む)です。<b>Git公開対象外</b>のフォルダ(<code>catalog/</code>)にのみ保存されます。収集見本は<b>社内の参考目的のみ</b>で使用し、公開・再配布・そっくり再現の材料にはしません。</span>
+  </div>
+
+  <div class="bridge-state" id="bridgeState"></div>
+
+  <div class="toolbar">
+    <div class="search"><span>🔍</span><input type="text" id="searchInput" placeholder="キーワードで探す(例:サロン ナチュラル 緑)"></div>
+    <a href="#add" class="btn primary">＋ 画像を追加</a>
+    <a href="/" class="btn" id="backToSettings">設定画面へ戻る</a>
+  </div>
+
+  <div class="filters" id="filters">
+    <div class="frow" data-facet="industry">
+      <span class="flabel">業種</span>
+      <div class="fchips">
+        <span class="fchip" data-val="飲食店・カフェ・食関連">飲食店・カフェ・食関連</span><span class="fchip" data-val="美容室・エステ・化粧品">美容室・エステ・化粧品</span><span class="fchip" data-val="ファッション">ファッション</span>
+        <span class="fchip" data-val="スクール・教室">スクール・教室</span><span class="fchip" data-val="不動産・建築">不動産・建築</span><span class="fchip" data-val="ホテル・旅館・レジャー">ホテル・旅館・レジャー</span>
+        <span class="fchip" data-val="士業事務所（法律/会計/コンサルティング他）">士業事務所（法律/会計/コンサルティング他）</span><span class="fchip" data-val="コーポレート／BtoB">コーポレート／BtoB</span><span class="fchip" data-val="EC・物販">EC・物販</span>
+        <span class="fchip" data-val="フィットネス・ジム・スポーツ">フィットネス・ジム・スポーツ</span><span class="fchip" data-val="イベント・キャンペーンLP">イベント・キャンペーンLP</span><span class="fchip" data-val="ジュエリー・時計・貴金属">ジュエリー・時計・貴金属</span>
+        <span class="fchip" data-val="クリニック・病院・介護リハビリ">クリニック・病院・介護リハビリ</span><span class="fchip" data-val="農業・ファーム">農業・ファーム</span><span class="fchip" data-val="求人・採用">求人・採用</span>
+        <span class="fchip" data-val="アート・ポートフォリオ">アート・ポートフォリオ</span><span class="fchip" data-val="その他・団体/NPO">その他・団体/NPO</span>
+      </div>
+    </div>
+    <div class="frow" data-facet="taste">
+      <span class="flabel">テイスト</span>
+      <div class="fchips">
+        <span class="fchip" data-val="シンプル">シンプル</span><span class="fchip" data-val="ナチュラル">ナチュラル</span><span class="fchip" data-val="高級感">高級感</span>
+        <span class="fchip" data-val="ポップ">ポップ</span><span class="fchip" data-val="和風">和風</span><span class="fchip" data-val="かっこいい">かっこいい</span><span class="fchip" data-val="レトロ">レトロ</span>
+        <span class="fchip" data-val="かわいい">かわいい</span><span class="fchip" data-val="アート">アート</span><span class="fchip" data-val="ダーク">ダーク</span>
+      </div>
+    </div>
+    <div class="frow" data-facet="colors">
+      <span class="flabel">主配色</span>
+      <div class="fchips">
+        <span class="fchip color" data-val="レッド"><span class="sw" style="background:#B3402F"></span>レッド</span>
+        <span class="fchip color" data-val="ピンク"><span class="sw" style="background:#E86FA0"></span>ピンク</span>
+        <span class="fchip color" data-val="オレンジ"><span class="sw" style="background:#C87F42"></span>オレンジ</span>
+        <span class="fchip color" data-val="イエロー"><span class="sw" style="background:#BFA23C"></span>イエロー</span>
+        <span class="fchip color" data-val="イエローグリーン"><span class="sw" style="background:#7E9B45"></span>イエローグリーン</span>
+        <span class="fchip color" data-val="グリーン"><span class="sw" style="background:#2E7D6B"></span>グリーン</span>
+        <span class="fchip color" data-val="ミント・水色"><span class="sw" style="background:#3E9AA6"></span>ミント・水色</span>
+        <span class="fchip color" data-val="ブルー"><span class="sw" style="background:#2C5F8A"></span>ブルー</span>
+        <span class="fchip color" data-val="ネイビー"><span class="sw" style="background:#2A3C6B"></span>ネイビー</span>
+        <span class="fchip color" data-val="パープル"><span class="sw" style="background:#6F4E9C"></span>パープル</span>
+        <span class="fchip color" data-val="ブラウン"><span class="sw" style="background:#885A3A"></span>ブラウン</span>
+        <span class="fchip color" data-val="ベージュ"><span class="sw" style="background:#A98E60"></span>ベージュ</span>
+        <span class="fchip color" data-val="ゴールド"><span class="sw" style="background:#C6A15B"></span>ゴールド</span>
+        <span class="fchip color" data-val="シルバー"><span class="sw" style="background:#7C858D"></span>シルバー</span>
+        <span class="fchip color" data-val="モノトーン"><span class="sw" style="background:#444850"></span>モノトーン</span>
+        <span class="fchip color" data-val="カラフル"><span class="sw" style="background:conic-gradient(from 0deg,#2E7D6B,#2C5F8A,#B3402F,#C6A15B,#E86FA0,#333,#2E7D6B)"></span>カラフル</span>
+      </div>
+    </div>
+    <div class="frow" data-facet="bgTone">
+      <span class="flabel">背景トーン</span>
+      <div class="fchips">
+        <span class="fchip tone" data-val="ライト"><span class="sw" style="background:#fff;border:1px solid #d8d4cc"></span>ライト</span>
+        <span class="fchip tone" data-val="ダーク"><span class="sw" style="background:#1c1f24"></span>ダーク</span>
+      </div>
+    </div>
+    <div class="frow" data-facet="source">
+      <span class="flabel">種別</span>
+      <div class="fchips">
+        <span class="fchip" data-val="own">自社実績</span><span class="fchip" data-val="ref">収集見本</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="result-meta">
+    <span id="resultCount">—</span>
+    <label>並び替え:
+      <select id="sortSelect">
+        <option value="new">新しい順</option>
+        <option value="old">古い順</option>
+        <option value="title">名前順</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <!-- 画像追加(REQ-106) -->
+  <div class="uploader" id="add">
+    <h2>実績・見本画像を追加する</h2>
+    <p class="sub">画像を <code>catalog/.pending/</code> に置くと、AIが業種・テイスト・主配色を<b>自動でタグ付け</b>してカタログに登録します。保存先はGit公開対象外のフォルダに限定されます。</p>
+    <label class="dropzone" id="dropzone" for="pendingFiles">
+      <div class="big">⬆️</div>
+      <p class="t">ここに画像をドラッグ&amp;ドロップ、またはクリックして選択</p>
+      <p>JPG / PNG / WebP（複数可・1枚 8MB まで）</p>
+      <p class="dz-alt"><code>catalog/.pending/</code> フォルダへ直接コピーしても取り込めます</p>
+      <input type="file" id="pendingFiles" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple hidden>
+    </label>
+    <p class="upload-status" id="uploadStatus"></p>
+    <div class="import-actions">
+      <button type="button" class="btn primary" id="importBtn" disabled>取り込みを実行</button>
+      <span class="import-status" id="importStatus">ブリッジ未起動のため取り込みは実行できません。</span>
+    </div>
+    <div class="autotag">
+      <div class="at-head">自動タグ付けの結果(この画面で確認・修正してから登録します)</div>
+      <div class="at-body" id="autotagBody">
+        取り込みを実行すると、AIが推定した業種・テイスト・主配色(16カテゴリ)・カラムを
+        <b>この下に一覧で表示</b>します。内容を確認・修正し、登録したくない画像は「除外」にしてください。
+        「この内容で登録」を押した分<b>だけ</b>がカタログへ登録されます(<b>承認前に確定しません</b>)。
+      </div>
+      <div class="at-list" id="proposalList"></div>
+      <div class="at-foot" id="proposalFoot" style="display:none">
+        <span class="at-count" id="proposalCount"></span>
+        <button type="button" class="btn primary" id="commitBtn">この内容で登録</button>
+        <span class="import-status" id="commitStatus"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- KLK-064: アップロード完了モーダル（次に何をすればよいかを案内する） -->
+  <div class="up-modal-back" id="upModalBack" role="dialog" aria-modal="true" aria-labelledby="upModalTitle">
+    <div class="up-modal">
+      <button type="button" class="um-close" id="upModalClose" aria-label="閉じる">×</button>
+      <div style="font-size:34px">✅</div>
+      <h3 id="upModalTitle">画像を追加しました</h3>
+      <p id="upModalBody"></p>
+      <p><b>次は「取り込みを実行」を押してください。</b>AIが業種・テイスト・主配色を推定し、この画面に一覧で表示します。</p>
+      <p>内容を確認・修正してから「この内容で登録」を押すと、カタログに登録されます。</p>
+      <div class="um-actions">
+        <button type="button" class="btn primary" id="upModalGo">取り込みを実行する</button>
+        <button type="button" class="btn" id="upModalLater">あとで</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KLK-120: 登録済みエントリの編集（取り込み時にしか直せなかったのを後からも直せるように） -->
+  <div class="up-modal-back" id="editModalBack" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="up-modal edit-modal">
+      <button type="button" class="um-close" id="editModalClose" aria-label="閉じる">×</button>
+      <h3 id="editModalTitle">登録内容を編集</h3>
+      <p class="eid" id="editId"></p>
+      <div class="ef">
+        <label for="editTitle">タイトル</label><input type="text" id="editTitle">
+        <label for="editIndustry">業種</label><select id="editIndustry"></select>
+        <label for="editTaste">テイスト</label><select id="editTaste"></select>
+        <label for="editColumns">カラム構成</label><select id="editColumns"></select>
+        <label for="editNote">メモ</label><input type="text" id="editNote">
+      </div>
+      <div class="egroup"><span class="lbl">主配色（最大3・カラフルは単独）</span><span id="editColors"></span></div>
+      <div class="egroup"><span class="lbl">背景トーン（任意・1つ）</span><span id="editBgTone"></span></div>
+      <div class="egroup"><span class="lbl">種別</span><span id="editSource"></span></div>
+      <p class="import-status" id="editStatus"></p>
+      <div class="um-actions">
+        <button type="button" class="btn primary" id="editSave">保存する</button>
+        <button type="button" class="btn" id="editCancel">やめる</button>
+      </div>
+      <p class="m-note">画像は変更しません。id・ファイル名・登録日時は変えられません。<br>タグ（検索用）は、テイスト・主配色・カラム構成を直すと<b>その分だけ入れ替わります</b>（手で足したタグはそのまま残ります）。</p>
+    </div>
+  </div>
+
+  <!-- KLK-068: 削除の確認モーダル（何を消すのかを目で確かめてから実行する） -->
+  <div class="up-modal-back" id="delModalBack" role="dialog" aria-modal="true" aria-labelledby="delModalTitle">
+    <div class="up-modal del-modal">
+      <button type="button" class="um-close" id="delModalClose" aria-label="閉じる">×</button>
+      <div style="font-size:32px">🗑</div>
+      <h3 id="delModalTitle">この実績をカタログから削除しますか？</h3>
+      <div class="dm-target" id="delTarget"></div>
+      <p><b>画像は <code>catalog/.trash/</code> へ移動します（自動では消えません）。</b>
+         元に戻したいときは、そのフォルダから取り出してください。</p>
+      <p>カタログの登録情報（タグ・メモ）は失われます。</p>
+      <div class="um-actions">
+        <button type="button" class="btn danger" id="delConfirm">削除する</button>
+        <button type="button" class="btn" id="delCancel">やめる</button>
+      </div>
+      <p class="import-status" id="delStatus"></p>
+    </div>
+  </div>
+
+  <!-- 拡大モーダルはグリッド描画時に各カードごと(CSS-only トグル)へ動的挿入する -->
+  <div id="modalHost"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // 主配色16カテゴリ(bridge.py CANONICAL_COLORS と一致・正は palette/index.html の const COLORS・KLK-067)
+  // KLK-067: 主配色 canonical（正は palette/index.html の const COLORS・16種・順序も一致）
+  // 背景トーン(KLK-119・bridge.py CANONICAL_BG_TONES_ORDER と一致・乖離は check_klk119 が検出)
+  var CANONICAL_BG_TONES = ["ライト", "ダーク"];
+  var CANONICAL_COLORS = ["レッド", "ピンク", "オレンジ", "イエロー", "イエローグリーン", "グリーン", "ミント・水色", "ブルー", "ネイビー", "パープル", "ブラウン", "ベージュ", "ゴールド", "シルバー", "モノトーン", "カラフル"];
+
+  // 選択状態(状態の単一源はDOM: fchip.on とこの sel を同期)
+  var sel = { industry: [], taste: [], colors: [], bgTone: [], source: [], keyword: "", sort: "new" };
+  var allEntries = [];
+  var bridgeAlive = false;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // ---- 純関数: 絞り込み(業種×テイスト×配色×キーワード の AND) -----------------
+  // 各ファセット内の複数選択は OR、ファセット間は AND(§4.1)。
+  function filterEntries(entries, s) {
+    if (!Array.isArray(entries)) return [];
+    var kw = (s.keyword || "").trim().toLowerCase();
+    return entries.filter(function (e) {
+      if (s.industry && s.industry.length && s.industry.indexOf(e.industry) < 0) return false;
+      if (s.taste && s.taste.length && s.taste.indexOf(e.taste) < 0) return false;
+      if (s.source && s.source.length && s.source.indexOf(e.source) < 0) return false;
+      // KLK-119: 背景トーン。**未設定のエントリは、トーンを選んだときは出ない**
+      //   （「白背景のもの」を探しているのに未タグのものが混ざると絞り込みにならない）
+      if (s.bgTone && s.bgTone.length && s.bgTone.indexOf(e.bgTone) < 0) return false;
+      if (s.colors && s.colors.length) {
+        var ec = Array.isArray(e.colors) ? e.colors : [];
+        var hit = s.colors.some(function (c) { return ec.indexOf(c) >= 0; });
+        if (!hit) return false;
+      }
+      if (kw) {
+        var hay = [e.title, e.industry, e.taste,
+          (Array.isArray(e.tags) ? e.tags.join(" ") : ""), e.note].join(" ").toLowerCase();
+        if (hay.indexOf(kw) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  function sortEntries(list, mode) {
+    var out = list.slice();
+    if (mode === "title") {
+      out.sort(function (a, b) { return String(a.title || "").localeCompare(String(b.title || ""), "ja"); });
+    } else {
+      out.sort(function (a, b) {
+        var av = String(a.addedAt || ""), bv = String(b.addedAt || "");
+        return mode === "old" ? (av < bv ? -1 : av > bv ? 1 : 0) : (av > bv ? -1 : av < bv ? 1 : 0);
+      });
+    }
+    return out;
+  }
+
+  function imgSrc(e) {
+    // ブリッジ配信時は同一オリジン絶対 /catalog/img/{file}、file:// スナップショット時は相対 img/{file}
+    var name = e.file || e.id || "";
+    if (!name) return "";
+    return (bridgeAlive ? "/catalog/img/" : "img/") + encodeURIComponent(name);
+  }
+
+  // ★一覧はサムネイルを使う（KLK-128）。原寸は全ページのスクリーンショットで、
+  //   並べるとブラウザの展開メモリが桁違いに膨らむ（167枚で 5.8GB・実測）。
+  //   拡大（🔍）は従来どおり原寸。無ければ原寸へ自動で戻す（bindThumbFallback）。
+  function thumbSrc(e) {
+    var name = e.file || e.id || "";
+    if (!name) return "";
+    if (!bridgeAlive) return "img/" + encodeURIComponent(name);   // file:// の写しには thumb が無い
+    return "/catalog/thumb/" + encodeURIComponent(name);
+  }
+
+  // サムネイルが無い（未生成・sips の無い環境）ときは原寸へ戻す。
+  function bindThumbFallback(root) {
+    Array.prototype.forEach.call(root.querySelectorAll("img[data-full]"), function (img) {
+      img.onerror = function () {
+        if (img.dataset.fellBack) { img.onerror = null; return; }
+        img.dataset.fellBack = "1";
+        img.setAttribute("src", img.dataset.full);
+      };
+    });
+  }
+
+  // ---- 描画 -------------------------------------------------------------------
+  function renderGrid() {
+    var grid = document.getElementById("grid");
+    var host = document.getElementById("modalHost");
+    var filtered = sortEntries(filterEntries(allEntries, sel), sel.sort);
+
+    document.getElementById("resultCount").textContent = filtered.length + " 件表示中";
+
+    if (!filtered.length) {
+      grid.innerHTML = "";
+      host.innerHTML = "";
+      var msg = allEntries.length
+        ? "条件に合う実績がありません。フィルタやキーワードを変えてみてください。"
+        : (bridgeAlive
+            ? "カタログはまだ空です。下の「実績・見本画像を追加する」から取り込んでください。"
+            : "ブリッジ未起動のためカタログを読み込めません。");
+      grid.innerHTML = '<div class="empty"><div class="big">🗂️</div><p>' + esc(msg) + "</p></div>";
+      return;
+    }
+
+    var cards = [], modals = [];
+    filtered.forEach(function (e) {
+      var mid = "m-" + esc(e.id || Math.random().toString(36).slice(2));
+      var srcClass = e.source === "ref" ? "ref" : "own";
+      var srcLabel = e.source === "ref" ? "収集見本" : "自社実績";
+      var src = imgSrc(e);
+      var tags = Array.isArray(e.tags) && e.tags.length
+        ? e.tags : [e.industry, e.taste].concat(Array.isArray(e.colors) ? e.colors : []);
+      var tagHtml = tags.filter(Boolean).map(function (t) { return "<span>" + esc(t) + "</span>"; }).join("");
+      var thumb = thumbSrc(e);
+      var shotInner = src
+        ? '<img src="' + esc(thumb || src) + '" data-full="' + esc(src) + '"'
+          + ' alt="' + esc(e.title || "") + '" loading="lazy">'
+        : esc(e.title || "画像");
+
+      cards.push(
+        '<div class="item">' +
+          '<label for="' + mid + '" class="shot">' + shotInner +
+            '<span class="src ' + srcClass + '">' + srcLabel + "</span>" +
+            '<span class="zoom">🔍</span>' +
+          "</label>" +
+          '<div class="meta">' +
+            '<div class="cap">' + esc(e.title || "") + "</div>" +
+            '<div class="tags">' + tagHtml + "</div>" +
+            '<div class="meta-foot">' +
+              '<a class="use" href="/">この雰囲気で生成 →</a>' +
+              '<button type="button" class="edit" data-edit-id="' + esc(e.id || "") + '" title="登録内容を編集">✏</button>' +
+              '<button type="button" class="del" data-del-id="' + esc(e.id || "") + '"' +
+                ' data-del-title="' + esc(e.title || "") + '"' +
+                ' data-del-src="' + esc(src || "") + '" title="カタログから削除">🗑</button>' +
+            "</div>" +
+          "</div>" +
+        "</div>"
+      );
+
+      var refNote = e.source === "ref"
+        ? '<p class="m-note">社内の参考目的のみ。公開・再配布・そっくり再現の材料にはしません(第三者著作物)。</p>'
+        : '<p class="m-note">実際は原寸を縮小して表示します。</p>';
+      var mImg = src
+        ? '<img src="' + esc(src) + '" alt="' + esc(e.title || "") + '">'
+        : esc(e.title || "画像") + "(拡大プレビュー)";
+      modals.push(
+        '<input type="checkbox" class="modal-toggle" id="' + mid + '">' +
+        '<div class="modal-back">' +
+          '<label for="' + mid + '" class="m-backdrop"></label>' +
+          '<div class="modal"><label for="' + mid + '" class="m-close">×</label>' +
+            '<div class="m-scroll">' +
+              '<div class="m-img">' + mImg + "</div>" +
+              '<div class="m-body"><h3>' + esc(e.title || "") + " — " + srcLabel + "</h3>" +
+                '<div class="m-tags">' + tagHtml + "</div>" +
+                refNote +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+        "</div>"
+      );
+    });
+    grid.innerHTML = cards.join("");
+    host.innerHTML = modals.join("");
+    bindThumbFallback(grid);   // KLK-128: サムネイルが無ければ原寸へ
+  }
+
+  // ---- フィルタUIの結線 -------------------------------------------------------
+  function wireFilters() {
+    document.querySelectorAll("#filters .frow").forEach(function (row) {
+      var facet = row.getAttribute("data-facet");
+      row.querySelectorAll(".fchip").forEach(function (chip) {
+        chip.addEventListener("click", function () {
+          var val = chip.getAttribute("data-val");
+          var arr = sel[facet];
+          var i = arr.indexOf(val);
+          if (i >= 0) { arr.splice(i, 1); chip.classList.remove("on"); }
+          else { arr.push(val); chip.classList.add("on"); }
+          renderGrid();
+        });
+      });
+    });
+    document.getElementById("searchInput").addEventListener("input", function (ev) {
+      sel.keyword = ev.target.value; renderGrid();
+    });
+    document.getElementById("sortSelect").addEventListener("change", function (ev) {
+      sel.sort = ev.target.value; renderGrid();
+    });
+  }
+
+  // ---- データ読込(§3.1: /health プローブ → /catalog.json → フォールバック) ----
+  function probeHealth() {
+    return new Promise(function (resolve) {
+      if (location.protocol === "file:") { resolve(false); return; }
+      var ctrl = ("AbortController" in window) ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); resolve(false); }, 800);
+      var opts = ctrl ? { signal: ctrl.signal } : {};
+      fetch("/health", opts).then(function (r) {
+        clearTimeout(timer); resolve(r && r.ok);
+      }).catch(function () { clearTimeout(timer); resolve(false); });
+    });
+  }
+
+  function loadCatalog() {
+    return fetch("/catalog.json").then(function (r) {
+      if (!r || !r.ok) throw new Error("catalog.json");
+      return r.json();
+    }).then(function (data) {
+      var entries = (data && Array.isArray(data.entries)) ? data.entries : [];
+      // 主配色は許可16カテゴリのみ通す(軽検証・不正値は無視)
+      entries.forEach(function (e) {
+        if (Array.isArray(e.colors)) {
+          e.colors = e.colors.filter(function (c) { return CANONICAL_COLORS.indexOf(c) >= 0; });
+          if (e.bgTone && CANONICAL_BG_TONES.indexOf(e.bgTone) < 0) { delete e.bgTone; }
+        }
+      });
+      return entries;
+    });
+  }
+
+  function setBridgeState(alive) {
+    bridgeAlive = alive;
+    // KLK-063: アップロードUIも同じ health-gate に乗せる（未起動なら受け付けない）
+    var zone = document.getElementById("dropzone");
+    var input = document.getElementById("pendingFiles");
+    if (zone) zone.classList.toggle("disabled", !alive);
+    if (input) input.disabled = !alive;
+    if (!alive) {
+      setUploadStatus("ローカルブリッジ未起動のため画像を追加できません。起動.command をダブルクリック、またはターミナルで python3 draft-gen/bridge.py を実行してください。");
+    }
+    var banner = document.getElementById("bridgeState");
+    var btn = document.getElementById("importBtn");
+    var st = document.getElementById("importStatus");
+    if (alive) {
+      banner.className = "bridge-state";
+      banner.textContent = "";
+      btn.disabled = false;
+      st.textContent = "画像を catalog/.pending/ に置いてから実行してください。";
+      document.getElementById("backToSettings").setAttribute("href", "/");
+    } else {
+      banner.className = "bridge-state warn";
+      banner.innerHTML = "ブリッジ未起動です。ターミナルで <code>python3 draft-gen/bridge.py</code> を起動すると、実績一覧が表示されます。";
+      btn.disabled = true;
+      st.textContent = "ブリッジ未起動のため取り込みは実行できません。";
+      document.getElementById("backToSettings").setAttribute("href", "index.html");
+    }
+  }
+
+  function updateHeadCount() {
+    var own = allEntries.filter(function (e) { return e.source !== "ref"; }).length;
+    var ref = allEntries.length - own;
+    document.getElementById("headCount").textContent =
+      "全 " + allEntries.length + " 点(自社実績 " + own + " / 収集見本 " + ref + ")";
+  }
+
+  // ---- ワンクリック取り込み(POST /catalog-import → /status ポーリング) --------
+  function pollStatus(jobId) {
+    var st = document.getElementById("importStatus");
+    fetch("/status/" + jobId).then(function (r) { return r.json(); }).then(function (j) {
+      st.textContent = j.message || j.state;
+      if (j.state === "running") { setTimeout(function () { pollStatus(jobId); }, 1500); return; }
+      document.getElementById("importBtn").disabled = false;
+      // KLK-064: 取り込み＝**提案の生成**。ここではまだ登録されない。提案を読み込んで承認フォームを描く。
+      if (j.state === "done") {
+        loadProposal().then(function (n) {
+          if (n > 0) {
+            document.getElementById("proposalList").scrollIntoView({ behavior: "smooth", block: "start" });
+          } else {
+            // 提案が0件のまま終わった場合に**無言で終わらせない**（KLK-065）。
+            // ジョブは done でも AI が提案を書けていないケースがあり、利用者には何も起きていないように見える。
+            st.textContent = "タグ付け案を作れませんでした。取り込み待ちの画像はそのまま残っています。"
+              + "もう一度「取り込みを実行」を押すか、Claude Code のチャットで /catalog-import を実行してください"
+              + "（ターミナルに出るブリッジのログに原因が表示されます）。";
+          }
+          refreshPendingCount();   // 件数表示を実態に合わせて更新する
+          // ★分割したときは「まだ残っている」と必ず伝える（KLK-107）。
+          //   黙っていると、利用者は全部終わったと思って作業をやめてしまう。
+          if (j.deferredFiles > 0) {
+            st.textContent = "この回は " + j.batchFiles + "枚 を処理しました。"
+              + "残り " + j.deferredFiles + "枚 は、この提案を確認・登録してから"
+              + "もう一度「取り込みを実行」を押してください"
+              + "（1回の枚数を絞ることで、途中で失敗しないようにしています）。";
+          }
+        });
+      }
+    }).catch(function () {
+      st.textContent = "状態の取得に失敗しました。";
+      document.getElementById("importBtn").disabled = false;
+    });
+  }
+
+  // ---- 承認フォーム(KLK-064・GET /catalog-proposal → 画面で確認・修正 → POST /catalog-commit) ----
+  // AI は提案するだけ。人間がここで確認・修正・除外し、登録はブリッジ(Python)が決定的に行う。
+  // 語彙は KLK-059 の canonical（CATALOG_RULES §3 が正）と一致させる。ずれると絞り込みが効かなくなる。
+  var CANON_INDUSTRIES = [
+    "飲食店・カフェ・食関連", "美容室・エステ・化粧品", "ファッション", "スクール・教室", "不動産・建築",
+    "ホテル・旅館・レジャー", "士業事務所（法律/会計/コンサルティング他）", "コーポレート／BtoB", "EC・物販",
+    "フィットネス・ジム・スポーツ", "イベント・キャンペーンLP", "ジュエリー・時計・貴金属",
+    "クリニック・病院・介護リハビリ", "農業・ファーム", "求人・採用", "アート・ポートフォリオ", "その他・団体/NPO"
+  ];
+  var CANON_TASTES = ["シンプル", "ナチュラル", "高級感", "ポップ", "和風", "かっこいい", "レトロ", "かわいい", "アート", "ダーク"];
+  var CANON_COLUMNS = ["1col", "2col-full-left", "2col-full-right", "2col-body-left", "2col-body-right", "3col"];
+
+  var proposalItems = [];   // 画面の編集状態（提案＋人間の修正）
+
+  function optionsHtml(list, selected) {
+    return list.map(function (v) {
+      return '<option value="' + esc(v) + '"' + (v === selected ? " selected" : "") + ">" + esc(v) + "</option>";
+    }).join("");
+  }
+
+  function renderProposal() {
+    var host = document.getElementById("proposalList");
+    var foot = document.getElementById("proposalFoot");
+    host.textContent = "";
+    if (!proposalItems.length) { foot.style.display = "none"; return; }
+    proposalItems.forEach(function (it, idx) {
+      var row = document.createElement("div");
+      row.className = "pitem" + (it._excluded ? " excluded" : "");
+      row.setAttribute("data-idx", String(idx));
+      row.innerHTML =
+        '<img class="pthumb" alt="" src="/catalog/pending-img/' + encodeURIComponent(it.file) + '">' +
+        '<div class="pfields">' +
+          '<div><label>タイトル</label><input type="text" data-f="title" value="' + esc(it.title || "") + '"></div>' +
+          '<div><label>業種</label><select data-f="industry">' + optionsHtml(CANON_INDUSTRIES, it.industry) + "</select></div>" +
+          '<div><label>テイスト</label><select data-f="taste">' + optionsHtml(CANON_TASTES, it.taste) + "</select></div>" +
+          '<div><label>カラム構成</label><select data-f="columns"><option value="">（未指定）</option>' + optionsHtml(CANON_COLUMNS, it.columns) + "</select></div>" +
+          '<div style="grid-column:1/-1"><label>メモ</label><input type="text" data-f="note" value="' + esc(it.note || "") + '"></div>' +
+          '<div class="pcolors"><span class="lbl">主配色（最大3・カラフルは単独）</span>' +
+            CANONICAL_COLORS.map(function (c) {
+              var on = (it.colors || []).indexOf(c) >= 0;
+              return '<label><input type="checkbox" data-color="' + esc(c) + '"' + (on ? " checked" : "") + "> " + esc(c) + "</label>";
+            }).join("") +
+          "</div>" +
+          '<div class="pcolors"><span class="lbl">背景トーン（任意・1つ）</span>' +
+            '<label><input type="radio" name="bg' + idx + '" data-bgtone=""' + (!it.bgTone ? " checked" : "") + "> （未設定）</label>" +
+            CANONICAL_BG_TONES.map(function (b) {
+              return '<label><input type="radio" name="bg' + idx + '" data-bgtone="' + esc(b) + '"' +
+                (it.bgTone === b ? " checked" : "") + "> " + esc(b) + "</label>";
+            }).join("") +
+          "</div>" +
+          '<div class="pactions">' +
+            '<label><input type="radio" name="src' + idx + '" data-f="source" value="own"' + (it.source !== "ref" ? " checked" : "") + "> 自社実績</label>" +
+            '<label><input type="radio" name="src' + idx + '" data-f="source" value="ref"' + (it.source === "ref" ? " checked" : "") + "> 収集見本</label>" +
+            '<label style="margin-left:auto"><input type="checkbox" data-f="_excluded"' + (it._excluded ? " checked" : "") + "> このファイルは除外する</label>" +
+          "</div>" +
+        "</div>";
+      host.appendChild(row);
+    });
+    foot.style.display = "flex";
+    updateProposalCount();
+  }
+
+  function updateProposalCount() {
+    var n = proposalItems.filter(function (it) { return !it._excluded; }).length;
+    document.getElementById("proposalCount").textContent = n + " 件を登録します（除外 " + (proposalItems.length - n) + " 件）";
+    document.getElementById("commitBtn").disabled = (n === 0) || !bridgeAlive;
+  }
+
+  // 入力の変更を proposalItems へ反映（委譲・行の再描画はしない＝入力中のフォーカスを保つ）
+  function wireProposalEditing() {
+    var host = document.getElementById("proposalList");
+    host.addEventListener("change", function (e) {
+      var row = e.target.closest ? e.target.closest(".pitem") : null;
+      if (!row) return;
+      var it = proposalItems[parseInt(row.getAttribute("data-idx"), 10)];
+      if (!it) return;
+      var f = e.target.getAttribute("data-f");
+      // KLK-119: 背景トーン（ラジオ・空文字は未設定＝キーごと落とす）
+      if (e.target.hasAttribute && e.target.hasAttribute("data-bgtone")) {
+        var bg = e.target.getAttribute("data-bgtone");
+        if (bg) { it.bgTone = bg; } else { delete it.bgTone; }
+        return;
+      }
+      var color = e.target.getAttribute("data-color");
+      if (color) {
+        var cur = (it.colors || []).slice();
+        if (e.target.checked) {
+          if (color === "カラフル") { cur = ["カラフル"]; }
+          else { cur = cur.filter(function (c) { return c !== "カラフル"; }); if (cur.length < 3) cur.push(color); else e.target.checked = false; }
+        } else { cur = cur.filter(function (c) { return c !== color; }); }
+        it.colors = cur;
+        renderProposal();   // 排他・上限の結果をチェックボックスへ反映する
+        return;
+      }
+      if (f === "_excluded") { it._excluded = e.target.checked; row.classList.toggle("excluded", it._excluded); updateProposalCount(); return; }
+      if (f === "source") { it.source = e.target.value; return; }
+      if (f) { it[f] = e.target.value; }
+    });
+    host.addEventListener("input", function (e) {
+      var row = e.target.closest ? e.target.closest(".pitem") : null;
+      if (!row) return;
+      var it = proposalItems[parseInt(row.getAttribute("data-idx"), 10)];
+      var f = e.target.getAttribute("data-f");
+      if (it && f && e.target.type === "text") it[f] = e.target.value;
+    });
+  }
+
+  function loadProposal() {
+    return fetch("/catalog-proposal").then(function (r) { return r.json(); }).then(function (d) {
+      proposalItems = (d && Array.isArray(d.items) ? d.items : []).map(function (it) {
+        return {
+          file: it.file, title: it.title || "", industry: it.industry || CANON_INDUSTRIES[0],
+          taste: it.taste || CANON_TASTES[0], colors: Array.isArray(it.colors) ? it.colors.slice(0, 3) : [],
+          columns: it.columns || "", source: it.source === "ref" ? "ref" : "own",
+          note: it.note || "", sectionLayouts: it.sectionLayouts, _excluded: false
+        };
+      });
+      renderProposal();
+      return proposalItems.length;
+    }).catch(function () { return 0; });
+  }
+
+  function wireCommit() {
+    document.getElementById("commitBtn").addEventListener("click", function () {
+      var btn = this, st = document.getElementById("commitStatus");
+      var items = proposalItems.filter(function (it) { return !it._excluded; }).map(function (it) {
+        var o = { file: it.file, industry: it.industry, taste: it.taste, colors: it.colors, source: it.source };
+        if (it.title) o.title = it.title;
+        if (it.columns) o.columns = it.columns;
+        if (it.note) o.note = it.note;
+        if (it.sectionLayouts) o.sectionLayouts = it.sectionLayouts;
+        return o;
+      });
+      var bad = items.filter(function (o) { return !o.colors || !o.colors.length; });
+      if (bad.length) { st.textContent = "主配色が未選択の画像があります（" + bad.length + " 件）。1つ以上選んでください。"; return; }
+      btn.disabled = true; st.textContent = "登録しています…";
+      fetch("/catalog-commit", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: items })
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (res.ok) {
+            st.textContent = res.j.registered + " 件を登録しました（カタログ全 " + res.j.total + " 件）。";
+            proposalItems = []; renderProposal();
+            loadCatalog().then(function (e) { allEntries = e; updateHeadCount(); renderGrid(); });
+            refreshPendingCount();
+          } else {
+            st.textContent = "登録できませんでした: " + ((res.j && res.j.error) || "内容を確認してください")
+              + (res.j && res.j.details ? "（" + res.j.details.join(" / ") + "）" : "");
+            btn.disabled = false;
+          }
+        }).catch(function () { st.textContent = "登録の通信に失敗しました。"; btn.disabled = false; });
+    });
+  }
+
+  // ---- 編集(KLK-120・POST /catalog-update) ------------------------------------
+  // 取り込み時にしか直せなかったタグを、登録後も直せるようにする。
+  //   実ユーザーの要望「登録済みのラフに背景トーンを付けたい」への対応。
+  // ★送るのは**変えた項目だけ**（差分）。触っていない項目は送らない＝
+  //   画面が知らない項目（tags・sectionLayouts 等）を巻き添えで消さないため。
+  // ★「未設定に戻す」は null を送る（サーバがキーごと削除する）。
+  var editing = null;   // {id, before:{...}}
+
+  function chkList(host, values, selected, attr) {
+    host.textContent = "";
+    values.forEach(function (v) {
+      var lab = document.createElement("label");
+      var inp = document.createElement("input");
+      inp.type = "checkbox"; inp.setAttribute(attr, v);
+      inp.checked = selected.indexOf(v) >= 0;
+      lab.appendChild(inp); lab.appendChild(document.createTextNode(" " + v));
+      host.appendChild(lab);
+    });
+  }
+  // labels を渡すと表示だけ差し替える（値は送信用のまま。種別 own/ref を日本語で見せる）
+  function radioList(host, values, selected, name, allowNone, labels) {
+    host.textContent = "";
+    var all = allowNone ? [""].concat(values) : values;
+    all.forEach(function (v) {
+      var lab = document.createElement("label");
+      var inp = document.createElement("input");
+      inp.type = "radio"; inp.name = name; inp.value = v;
+      inp.checked = (v === (selected || ""));
+      var text = v ? ((labels && labels[v]) || v) : "（未設定）";
+      lab.appendChild(inp); lab.appendChild(document.createTextNode(" " + text));
+      host.appendChild(lab);
+    });
+  }
+  function fillSelect(el, list, selected, noneLabel) {
+    el.textContent = "";
+    if (noneLabel) {
+      var o0 = document.createElement("option"); o0.value = ""; o0.textContent = noneLabel;
+      el.appendChild(o0);
+    }
+    list.forEach(function (v) {
+      var o = document.createElement("option"); o.value = v; o.textContent = v;   // 注入対策
+      if (v === selected) o.selected = true;
+      el.appendChild(o);
+    });
+  }
+
+  function openEditModal(id) {
+    var e = null;
+    for (var i = 0; i < allEntries.length; i++) { if (allEntries[i].id === id) { e = allEntries[i]; break; } }
+    if (!e) return;
+    editing = { id: id, before: e };
+    document.getElementById("editId").textContent = id + "  /  " + (e.file || "");
+    document.getElementById("editTitle").value = e.title || "";
+    document.getElementById("editNote").value = e.note || "";
+    fillSelect(document.getElementById("editIndustry"), CANON_INDUSTRIES, e.industry, "（未設定）");
+    fillSelect(document.getElementById("editTaste"), CANON_TASTES, e.taste, "（未設定）");
+    fillSelect(document.getElementById("editColumns"), CANON_COLUMNS, e.columns, "（未指定）");
+    chkList(document.getElementById("editColors"), CANONICAL_COLORS,
+            Array.isArray(e.colors) ? e.colors : [], "data-ec");
+    radioList(document.getElementById("editBgTone"), CANONICAL_BG_TONES, e.bgTone, "editBg", true);
+    radioList(document.getElementById("editSource"), ["own", "ref"], e.source || "own", "editSrc", false,
+              { own: "自社実績", ref: "収集見本" });   // 絞り込みチップと同じ言葉にする
+    document.getElementById("editStatus").textContent = "";
+    document.getElementById("editSave").disabled = !bridgeAlive;
+    if (!bridgeAlive) {
+      document.getElementById("editStatus").textContent =
+        "ローカルブリッジが動いていないため保存できません（閲覧のみ）。";
+    }
+    document.getElementById("editModalBack").classList.add("open");
+  }
+  function closeEditModal() {
+    document.getElementById("editModalBack").classList.remove("open");
+    editing = null;
+  }
+
+  // 画面の入力から「変わった項目だけ」を組み立てる（純関数寄り・差分のみ送る）
+  function collectEditDiff(before) {
+    var out = {};
+    var sel = function (id) { return document.getElementById(id).value; };
+    var pairs = [["title", sel("editTitle")], ["note", sel("editNote")],
+                 ["industry", sel("editIndustry")], ["taste", sel("editTaste")],
+                 ["columns", sel("editColumns")]];
+    pairs.forEach(function (kv) {
+      var k = kv[0], v = kv[1];
+      var cur = before[k] == null ? "" : before[k];
+      if (v !== cur) { out[k] = v === "" ? null : v; }
+    });
+    var colors = [];
+    document.getElementById("editColors").querySelectorAll("input[data-ec]").forEach(function (i) {
+      if (i.checked) colors.push(i.getAttribute("data-ec"));
+    });
+    var beforeColors = Array.isArray(before.colors) ? before.colors : [];
+    if (colors.join("\u0000") !== beforeColors.join("\u0000")) { out.colors = colors; }
+    var bgEl = document.querySelector('input[name="editBg"]:checked');
+    var bg = bgEl ? bgEl.value : "";
+    if (bg !== (before.bgTone || "")) { out.bgTone = bg === "" ? null : bg; }
+    var srcEl = document.querySelector('input[name="editSrc"]:checked');
+    if (srcEl && srcEl.value !== (before.source || "own")) { out.source = srcEl.value; }
+    return out;
+  }
+
+  // 保存した差分を手元の allEntries へ当てる（サーバと同じ意味: null はキー削除）
+  function applyDiffLocally(id, diff) {
+    for (var i = 0; i < allEntries.length; i++) {
+      if (allEntries[i].id !== id) continue;
+      Object.keys(diff).forEach(function (k) {
+        if (diff[k] === null) { delete allEntries[i][k]; } else { allEntries[i][k] = diff[k]; }
+      });
+      return;
+    }
+  }
+
+  function wireEdit() {
+    document.getElementById("grid").addEventListener("click", function (e) {
+      var btn = e.target.closest ? e.target.closest(".edit") : null;
+      if (!btn) return;
+      openEditModal(btn.getAttribute("data-edit-id"));
+    });
+    document.getElementById("editModalClose").addEventListener("click", closeEditModal);
+    document.getElementById("editCancel").addEventListener("click", closeEditModal);
+    document.getElementById("editModalBack").addEventListener("click", function (e) {
+      if (e.target === this) closeEditModal();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeEditModal();
+    });
+    document.getElementById("editSave").addEventListener("click", function () {
+      if (!editing || !bridgeAlive) return;
+      var st = document.getElementById("editStatus"), btn = this;
+      var diff = collectEditDiff(editing.before);
+      if (!Object.keys(diff).length) { st.textContent = "変更はありません。"; return; }
+      // 主配色は第1が必須（validate_catalog が空配列を拒否する）。先に画面で伝える
+      if (diff.colors && diff.colors.length === 0) {
+        st.textContent = "主配色は1つ以上選んでください。"; return;
+      }
+      btn.disabled = true; st.textContent = "保存しています…";
+      fetch("/catalog-update", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ updates: [{ id: editing.id, fields: diff }] })
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (!res.ok) {
+            st.textContent = (res.j && res.j.error ? res.j.error : "保存できませんでした")
+              + (res.j && res.j.details ? "（" + res.j.details.join(" / ") + "）" : "");
+            btn.disabled = false;
+            return;
+          }
+          st.textContent = "保存しました。";
+          // ★手元のデータへも即時に反映する。読み直しは非同期なので、
+          //   これが無いと保存直後に開き直したとき**古い値**と比べてしまい、
+          //   「変更はありません」と言われて直せない（実際に踏んだ・KLK-120）。
+          applyDiffLocally(editing.id, diff);
+          // ★loadCatalog() は「取ってきて返す」だけで画面には反映しない。
+          //   結果を allEntries へ入れて描き直すところまでが呼び手の仕事である。
+          //   ここを取り違えていたため、主配色を直してもカードのタグが古いままだった
+          //   （実ユーザーの指摘・KLK-121）。サーバが作り直すタグは手元では計算できないので、
+          //   サーバの答えで上書きするこの経路が要る。
+          loadCatalog().then(function (entries) {
+            allEntries = entries; updateHeadCount(); renderGrid();
+          }).catch(function () { /* 表示は次回の読み込みで直る。保存自体は成功している */ });
+          setTimeout(closeEditModal, 500);
+        }).catch(function () {
+          st.textContent = "保存の通信に失敗しました。"; btn.disabled = false;
+        });
+    });
+  }
+
+  // ---- 削除(KLK-068・POST /catalog-delete) ------------------------------------
+  // catalog/ は Git 管理外で復元できないため、画像は消さず catalog/.trash/ へ退避する。
+  // 誤操作の被害が大きいので、確認モーダルで「何を消すのか」を必ず目視させる。
+  var pendingDelete = null;   // {id, title, src}
+
+  function openDeleteModal(info) {
+    pendingDelete = info;
+    var host = document.getElementById("delTarget");
+    host.textContent = "";
+    if (info.src) {
+      var img = document.createElement("img");
+      img.src = info.src; img.alt = "";
+      host.appendChild(img);
+    }
+    var box = document.createElement("div");
+    var t = document.createElement("div"); t.className = "dm-t"; t.textContent = info.title || "(タイトルなし)";
+    var i = document.createElement("div"); i.className = "dm-id"; i.textContent = info.id;
+    box.appendChild(t); box.appendChild(i); host.appendChild(box);
+    document.getElementById("delStatus").textContent = "";
+    document.getElementById("delConfirm").disabled = false;
+    document.getElementById("delModalBack").classList.add("open");
+  }
+  function closeDeleteModal() {
+    document.getElementById("delModalBack").classList.remove("open");
+    pendingDelete = null;
+  }
+
+  function wireDelete() {
+    // カードは renderGrid が innerHTML で描き直すので、イベントは grid へ委譲する
+    document.getElementById("grid").addEventListener("click", function (e) {
+      var btn = e.target.closest ? e.target.closest(".del") : null;
+      if (!btn) return;
+      openDeleteModal({
+        id: btn.getAttribute("data-del-id"),
+        title: btn.getAttribute("data-del-title"),
+        src: btn.getAttribute("data-del-src")
+      });
+    });
+    document.getElementById("delModalClose").addEventListener("click", closeDeleteModal);
+    document.getElementById("delCancel").addEventListener("click", closeDeleteModal);
+    document.getElementById("delModalBack").addEventListener("click", function (e) {
+      if (e.target === this) closeDeleteModal();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeDeleteModal();
+    });
+    document.getElementById("delConfirm").addEventListener("click", function () {
+      if (!pendingDelete || !bridgeAlive) return;
+      var btn = this, st = document.getElementById("delStatus"), id = pendingDelete.id;
+      btn.disabled = true; st.textContent = "削除しています…";
+      fetch("/catalog-delete", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [id] })
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (res.ok) {
+            closeDeleteModal();
+            loadCatalog().then(function (entries) {
+              allEntries = entries; updateHeadCount(); renderGrid();
+            });
+          } else {
+            st.textContent = "削除できませんでした: " + ((res.j && res.j.error) || "内容を確認してください")
+              + (res.j && res.j.details ? "（" + res.j.details.join(" / ") + "）" : "");
+            btn.disabled = false;
+          }
+        }).catch(function () { st.textContent = "削除の通信に失敗しました。"; btn.disabled = false; });
+    });
+  }
+
+  // ---- アップロード完了モーダル(KLK-064) ------------------------------------
+  function openUploadModal(okCount, failText) {
+    var back = document.getElementById("upModalBack");
+    document.getElementById("upModalBody").textContent =
+      okCount + " 件を取り込み待ちに追加しました。" + (failText || "");
+    back.classList.add("open");
+  }
+  function closeUploadModal() { document.getElementById("upModalBack").classList.remove("open"); }
+  function wireUploadModal() {
+    document.getElementById("upModalClose").addEventListener("click", closeUploadModal);
+    document.getElementById("upModalLater").addEventListener("click", closeUploadModal);
+    document.getElementById("upModalBack").addEventListener("click", function (e) {
+      if (e.target === this) closeUploadModal();   // 背景クリックで閉じる
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeUploadModal();  // Esc で閉じる
+    });
+    document.getElementById("upModalGo").addEventListener("click", function () {
+      closeUploadModal();
+      var btn = document.getElementById("importBtn");
+      if (!btn.disabled) btn.click();
+      document.getElementById("add").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  // ---- 画像アップロード(KLK-063・POST /catalog-upload → GET /catalog-pending) --------
+  // 1ファイル1POSTを**順次**実行する(エンドポイントを単純に保ち、失敗したファイルを特定できるようにする)。
+  // ブリッジ未起動時は無効化して起動方法を案内する(既存 setBridgeState と同じ health-gate に合流)。
+  var UPLOAD_MAX_BYTES = 8 * 1024 * 1024;
+
+  function setUploadStatus(text) {
+    document.getElementById("uploadStatus").textContent = text || "";
+  }
+
+  function refreshPendingCount() {
+    return fetch("/catalog-pending").then(function (r) {
+      if (!r || !r.ok) throw new Error("pending");
+      return r.json();
+    }).then(function (d) {
+      var n = (d && typeof d.count === "number") ? d.count : 0;
+      var st = document.getElementById("importStatus");
+      st.textContent = n > 0
+        ? n + " 件が取り込み待ちです。「取り込みを実行」を押すと、AIがタグ付け案を出します。"
+        : "取り込み待ちの画像はありません。上の枠に画像を追加してください。";
+      document.getElementById("importBtn").disabled = !bridgeAlive || n === 0;
+      return n;
+    }).catch(function () { return -1; });
+  }
+
+  // 1件アップロードして {ok, reason} を返す（例外を投げない＝順次処理を止めない）
+  function uploadOne(file) {
+    if (file.size > UPLOAD_MAX_BYTES) {
+      return Promise.resolve({ ok: false, reason: "サイズ超過(8MBまで)" });
+    }
+    return fetch("/catalog-upload", {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        // ★同じ画像は重ねて追加しない（KLK-107）。失敗して残った画像へ同じものを入れ直すと
+        //   二重になり、次の取り込みがさらに重くなる。ここで「重複でした」と伝える。
+        if (r.ok && j.duplicate) { return { ok: true, duplicate: true }; }
+        return r.ok && j.savedName ? { ok: true } : { ok: false, reason: (j && j.error) || "保存できませんでした" };
+      });
+    }).catch(function () { return { ok: false, reason: "通信に失敗しました" }; });
+  }
+
+  function uploadFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    if (!bridgeAlive) {
+      setUploadStatus("ローカルブリッジ未起動のためアップロードできません。起動.command をダブルクリック、またはターミナルで python3 draft-gen/bridge.py を実行してください。");
+      return;
+    }
+    var okCount = 0, dupCount = 0, failures = [];
+    setUploadStatus("アップロード中… 0 / " + files.length);
+    // 順次実行（reduce で直列化）
+    files.reduce(function (chain, file, i) {
+      return chain.then(function () {
+        return uploadOne(file).then(function (res) {
+          // ★重複は「成功」とも「失敗」とも数えない（KLK-107）。
+          //   成功に混ぜると枚数が合わず、失敗に混ぜると利用者が不安になる。
+          if (res.duplicate) { dupCount++; }
+          else if (res.ok) { okCount++; }
+          else { failures.push((file.name || "画像") + "（" + res.reason + "）"); }
+          setUploadStatus("アップロード中… " + (i + 1) + " / " + files.length);
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      var msg = okCount + " 件をアップロードしました。";
+      if (dupCount > 0) {
+        msg += " " + dupCount + " 件は取り込み待ちに同じ画像があったため追加しませんでした。";
+      }
+      var failText = failures.length ? "取り込めなかったファイル: " + failures.join(" / ") : "";
+      if (failText) { msg += " " + failText; }
+      setUploadStatus(msg);
+      refreshPendingCount();
+      // KLK-064: 次に何をすればよいかをモーダルで案内する（1件でも成功したときのみ）
+      if (okCount > 0) { openUploadModal(okCount, failText); }
+    });
+  }
+
+  function wireUpload() {
+    var zone = document.getElementById("dropzone");
+    var input = document.getElementById("pendingFiles");
+    input.addEventListener("change", function () { uploadFiles(input.files); input.value = ""; });
+    ["dragenter", "dragover"].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (bridgeAlive) zone.classList.add("over");
+      });
+    });
+    ["dragleave", "drop"].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) {
+        e.preventDefault(); e.stopPropagation(); zone.classList.remove("over");
+      });
+    });
+    zone.addEventListener("drop", function (e) {
+      var dt = e.dataTransfer;
+      if (dt && dt.files && dt.files.length) uploadFiles(dt.files);
+    });
+  }
+
+  function wireImport() {
+    document.getElementById("importBtn").addEventListener("click", function () {
+      if (!bridgeAlive) return;
+      var btn = this, st = document.getElementById("importStatus");
+      btn.disabled = true; st.textContent = "取り込みを開始しています…";
+      fetch("/catalog-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true })
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (res.ok && res.j.jobId) { pollStatus(res.j.jobId); }
+          else { st.textContent = (res.j && res.j.error) || "取り込みを開始できませんでした。"; btn.disabled = false; }
+        }).catch(function () { st.textContent = "取り込みの通信に失敗しました。"; btn.disabled = false; });
+    });
+  }
+
+  // ---- 起動 -------------------------------------------------------------------
+  document.addEventListener("DOMContentLoaded", function () {
+    wireFilters();
+    wireImport();
+    wireUpload();
+    wireUploadModal();      // KLK-064
+    wireDelete();           // KLK-068
+    wireEdit();             // KLK-120
+    wireProposalEditing();  // KLK-064
+    wireCommit();           // KLK-064
+    probeHealth().then(function (alive) {
+      setBridgeState(alive);
+      if (!alive) { allEntries = []; updateHeadCount(); renderGrid(); return; }
+      refreshPendingCount();   // KLK-063: 取り込み待ち件数を表示（手動コピー分も含む）
+      loadProposal();          // KLK-064: 未承認の提案が残っていれば復元する
+      loadCatalog().then(function (entries) {
+        allEntries = entries; updateHeadCount(); renderGrid();
+      }).catch(function () {
+        allEntries = []; updateHeadCount(); renderGrid();
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
